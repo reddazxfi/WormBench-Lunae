@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "WormBench Luna",
+  "productName": "WormBench Lunae",
   "version": "1.0.0",
   "identifier": "com.wormbench.editor",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "WormBench Luna",
+        "title": "WormBench Lunae",
         "width": 1360,
         "height": 840,
         "minWidth": 900,

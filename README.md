@@ -1,4 +1,4 @@
-# <img src="public/wormbench-luna.png" width="112" height="112" align="absmiddle" alt="WormBench Luna" /> WormBench Luna
+# <img src="public/wormbench-luna.png" width="112" height="112" align="absmiddle" alt="WormBench Lunae" /> WormBench Lunae
 
 Lua editor and static checker for [WormBench](https://github.com/EdLud/WormBench) mods (Worms Armageddon).
 

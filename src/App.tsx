@@ -459,7 +459,7 @@ const [savedFiles, setSavedFiles] = useState<Record<string, string>>(() => {
   >([
     {
       time: new Date().toLocaleTimeString(),
-      text: 'WormBench Luna initialized. Lockstep AST engine active.',
+      text: 'WormBench Lunae initialized. Lockstep AST engine active.',
       type: 'info',
     },
     {
