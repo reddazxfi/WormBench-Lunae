@@ -173,6 +173,12 @@ Units: position px · speed px/frame · power 0–1
 
 Also: `fire.x`, `fire.y`, `fire.vx`, `fire.vy`, `fire.weapon`, `fire.worm`, `fire.power`, `fire.airborne`, `click.x`, `click.y`, `click.sky`, `click.vx`, `click.vy`, `click.weapon`, `click.worm`, `ev.vx`, `ev.vy`
 
+### `on_explode` event
+
+An [`on_explode`](#claim-fields) handler gets the explosion's `ev.x`, `ev.y`, `ev.vx`, `ev.vy`, and `ev.is_bit` (post-1.0): true when the missile that exploded was a cluster bit, false for a primary round, nil for a non-missile emit (a mine's explosion).
+
+Also: `ev.is_bit`
+
 ## Weapon data
 
 What a weapon declares in its defaults and a profile's `weapon_settings` override, field by field; the weapon's install reads it as ctx.data. WA's own weapons answer as WA does where a field is left out.
@@ -391,21 +397,21 @@ Units: position px
 
 `Worm fields (read and write)`
 
-x, y, vx, vy, facing, visible, `body_visible`, `collision_mask`, `shape`, fuel, gravity, wind, `mass`, windup, `shots_fired`, `shots_to_fire`, name (writes, from simulation callbacks, keep the first 16 printable ASCII bytes and change the native name and label; id and the saved team stay); invisibility (true: WA's Invisibility for this worm alone, as its team's would give it: hidden and not followed where WA wouldn't show an invisible team, ghosted where it would; a weapon that ends Invisibility ends it; writes from simulation callbacks); selectable (false: WA's turn rotation and Tab pass over the worm, as Project X passes over its zombies; it keeps its health and place and still acts; if every living worm of its team is passed over, WA's pick stands; writes from simulation callbacks; every round starts selectable; since 0.9.8); tint (0xRRGGBB, { color, blend = "multiply" | "smooth_add", light = 0..1, glow = 0..1, `glow_color` } or nil: the body drawn with its colours multiplied by the colour, or Project X's smooth add of it, lit by it and glowing in it, as Project X's zombie; `glow_color` gives the glow a colour of its own, so a white color keeps WA's colours under a glow of any colour (Core utilities' Worm glow); drawing only, any callback; needs the shader renderer; since 0.9.8); `hide_hud` ({ labels, arrow, weapon, aim, from = "everyone" | "enemies" }, true or false: those parts of WA's HUD for the worm left undrawn, the body still drawn: its name, team, health and fuel labels; the arrow over it on its turn, the circling select arrows and the off-screen marker; the thought cloud while its player picks a weapon; its aim and crosshair; "enemies" hides them only from viewers who don't play its side; drawing only, any callback, may differ between machines; since 0.9.8); `time_scale` (0..8: the worm lives that many of its own frames each world frame, WA's step of its body and its frame repeated, a fraction carried to the next, so 2.5 is two then three; 1 is the world's pace, 0 stops its time; drawn smoothly, a frame of its own at a time; with [`wa.world.set_speed`](#waworldspeed), a worm at full speed in a slowed world (Core utilities' Bullet Time); writes from simulation callbacks; since 0.9.82). `mass` is the worm's mass as a plain factor too: what WA's hits and blasts push it by is divided by it, and it weighs the worm when bodies trade speed. `shape` is its collision shape: `"worm"` its own (WA's shape 3, 9x16) or `"mine"`, WA's mine's (shape 2, a solid 7x5 block, hotspot (3,2)), nil for any other; written from simulation callbacks, the shape index and the shape it names change together. `shots` is the selected weapon's shots per use (1..127, written from simulation callbacks for this selection); `shots_used` is how many this use has fired (read only). WA refuses a shot once they meet, refuses another weapon while any are used, and puts the weapon away after the last.
+x, y, vx, vy, facing, visible, `body_visible`, `collision_mask`, `shape`, fuel, gravity, wind, `mass`, herd, windup, `shots_fired`, `shots_to_fire`, name (writes, from simulation callbacks, keep the first 16 printable ASCII bytes and change the native name and label; id and the saved team stay); invisibility (true: WA's Invisibility for this worm alone, as its team's would give it: hidden and not followed where WA wouldn't show an invisible team, ghosted where it would; a weapon that ends Invisibility ends it; writes from simulation callbacks); selectable (false: WA's turn rotation and Tab pass over the worm, as Project X passes over its zombies; it keeps its health and place and still acts; if every living worm of its team is passed over, WA's pick stands; writes from simulation callbacks; every round starts selectable; since 0.9.8); tint (0xRRGGBB, { color, blend = "multiply" | "smooth_add", light = 0..1, glow = 0..1, `glow_color` } or nil: the body drawn with its colours multiplied by the colour, or Project X's smooth add of it, lit by it and glowing in it, as Project X's zombie; `glow_color` gives the glow a colour of its own, so a white color keeps WA's colours under a glow of any colour (Core utilities' Worm glow); drawing only, any callback; needs the shader renderer; since 0.9.8); `hide_hud` ({ labels, arrow, weapon, aim, from = "everyone" | "enemies" }, true or false: those parts of WA's HUD for the worm left undrawn, the body still drawn: its name, team, health and fuel labels; the arrow over it on its turn, the circling select arrows and the off-screen marker; the thought cloud while its player picks a weapon; its aim and crosshair; "enemies" hides them only from viewers who don't play its side; drawing only, any callback, may differ between machines; since 0.9.8); `time_scale` (0..8: the worm lives that many of its own frames each world frame, WA's step of its body and its frame repeated, a fraction carried to the next, so 2.5 is two then three; 1 is the world's pace, 0 stops its time; drawn smoothly, a frame of its own at a time; with [`wa.world.set_speed`](#waworldspeed), a worm at full speed in a slowed world (Core utilities' Bullet Time); writes from simulation callbacks; since 0.9.82). `mass` is the worm's mass as a plain factor too: what WA's hits and blasts push it by is divided by it, and it weighs the worm when bodies trade speed. `herd` is WA's herd size for a placed or thrown weapon (Dynamite, Mine, Sheep, Mad Cow, Canister): a whole number 1..99, 3 at the round's start, the keys 1..5 setting it; write it from simulation callbacks. `shape` is its collision shape: `"worm"` its own (WA's shape 3, 9x16) or `"mine"`, WA's mine's (shape 2, a solid 7x5 block, hotspot (3,2)), nil for any other; written from simulation callbacks, the shape index and the shape it names change together. `shots` is the selected weapon's shots per use (1..127, written from simulation callbacks for this selection); `shots_used` is how many this use has fired (read only). WA refuses a shot once they meet, refuses another weapon while any are used, and puts the weapon away after the last.
 
-Units: x, y px · vx, vy px/frame · gravity, wind, mass factor (1 = normal) · fuel plain (0 = unlimited) · windup frames
+Units: x, y px · vx, vy px/frame · gravity, wind, mass factor (1 = normal) · fuel plain (0 = unlimited) · herd 1..99 · windup frames
 
-Also: `worm.x`, `worm.y`, `worm.vx`, `worm.vy`, `worm.facing`, `worm.visible`, `worm.body_visible`, `worm.collision_mask`, `worm.fuel`, `worm.gravity`, `worm.wind`, `worm.mass`, `worm.shape`, `worm.windup`, `worm.shots_fired`, `worm.shots_to_fire`, `worm.shots`, `worm.shots_used`, `worm.name`, `worm.invisibility`, `worm.selectable`, `worm.tint`, `worm.body_scale`, `worm.hide_hud`, `worm.time_scale`
+Also: `worm.x`, `worm.y`, `worm.vx`, `worm.vy`, `worm.facing`, `worm.visible`, `worm.body_visible`, `worm.collision_mask`, `worm.fuel`, `worm.gravity`, `worm.wind`, `worm.mass`, `worm.herd`, `worm.shape`, `worm.windup`, `worm.shots_fired`, `worm.shots_to_fire`, `worm.shots`, `worm.shots_used`, `worm.name`, `worm.invisibility`, `worm.selectable`, `worm.tint`, `worm.body_scale`, `worm.hide_hud`, `worm.time_scale`
 
 ### `worm.readonly`
 
 `Worm fields (read only)`
 
-id, team, alliance, `ammo_group`, hp, kind, weapon (its id), turn, name, aim, `aim_target` (since 0.9.81: the aim the shot uses, which aim eases toward, in [`worm:input`](#worminput)'s degrees), aiming, click (since 0.9.9: the click the cursor is up for on this turn's worm, "girder", "strike", "teleport" or "homing"; `nil` with no cursor up), target (since 0.9.9: { x, y }, the point the worm's last click marked), drilling, state (standing, walking, ready, charging, prefiring, firing, fired, punching, drilling, kamikaze, teleporting, `rope_firing`, `torching`, `after_rope`, `getting_up`, jetpacking, parachuting, `falling`, roping, bungee, tumbling, frozen, `jump_prepare`, jumping, `jump_falling`, blasted, hit, skimming, and its death: dying, drowning, dead; `nil` for any other WA state; packs test names, never numbers), `state_id` / `state_label` (diagnostics builds only, for logs), keys, taken.
+id, team, alliance, `ammo_group`, hp, kind, weapon (its id), turn, name, aim, `aim_target` (since 0.9.81: the aim the shot uses, which aim eases toward, in [`worm:input`](#worminput)'s degrees), aiming, click (since 0.9.9: the click the cursor is up for on this turn's worm, "girder", "strike", "teleport" or "homing"; `nil` with no cursor up), target (since 0.9.9: { x, y }, the point the worm's last click marked), drilling, poisoned (true while WA draws the worm green for its poison; Core utilities' Worm glow turns its glow green then), state (standing, walking, ready, charging, prefiring, firing, fired, punching, drilling, kamikaze, teleporting, `rope_firing`, `torching`, `after_rope`, `getting_up`, jetpacking, parachuting, `falling`, roping, bungee, tumbling, frozen, `jump_prepare`, jumping, `jump_falling`, blasted, hit, skimming, and its death: dying, drowning, dead; `nil` for any other WA state; packs test names, never numbers), `state_id` / `state_label` (diagnostics builds only, for logs), keys, taken.
 
 Units: aim 0 (down) to 1 (up); `aim_target` degrees, -90 (down) to 90 (up), 0 level, relative to facing
 
-Also: `worm.aim`, `worm.aim_target`, `worm.aiming`, `worm.alliance`, `worm.ammo_group`, `worm.click`, `worm.drilling`, `worm.hp`, `worm.id`, `worm.keys`, `worm.kind`, `worm.state`, `worm.state_id`, `worm.state_label`, `worm.taken`, `worm.target`, `worm.team`, `worm.turn`, `worm.weapon`
+Also: `worm.aim`, `worm.aim_target`, `worm.aiming`, `worm.alliance`, `worm.ammo_group`, `worm.click`, `worm.drilling`, `worm.poisoned`, `worm.hp`, `worm.id`, `worm.keys`, `worm.kind`, `worm.state`, `worm.state_id`, `worm.state_label`, `worm.taken`, `worm.target`, `worm.team`, `worm.turn`, `worm.weapon`
 
 ### `worm:ammo`
 
@@ -497,9 +503,9 @@ Hands the worm to the pack: it stays where the pack puts it. `turn = "freeze"` h
 
 ### `worm:release`
 
-`worm:release(vx, vy, { tumble })`
+`worm:release(vx, vy, { tumble, suppress_auto_parachute, landed })`
 
-Gives the worm back to WA, flying or tumbling; on a worm never taken, a launch. Returns whether it did. Refused (false) for a worm in WA's death (dying, drowning, dead): WA keeps it still until it is gone. A zero-HP worm WA hasn't started killing still launches. `worm:release(0, 0)` is the old `worm:drop`: a pinned worm's speed is 0, so it just lets go.
+Gives the worm back to WA, flying or tumbling; on a worm never taken, a launch. `landed = true` counts the worm as having touched land, so it may throw the Ninja Rope from the air again (the Swim Suit's water). `suppress_auto_parachute = true` keeps WA from reopening an automatic parachute until it moves the worm out of the falling or tumbling state. Returns whether it did. Refused (false) for a worm in WA's death (dying, drowning, dead): WA keeps it still until it is gone. A zero-HP worm WA hasn't started killing still launches. `worm:release(0, 0)` is the old `worm:drop`: a pinned worm's speed is 0, so it just lets go.
 
 Units: px/frame
 
@@ -607,9 +613,9 @@ Units: share 0..1
 
 ### `a.light`
 
-`a.light = "projectile" | false | { kind, mode, circle, fill, cone = { length, width, toward }, shadow_cast, seen_by, discover, strength, owner_strength, reach, without_fog, into_terrain = { depth, falloff } }`
+`a.light = "projectile" | false | { kind, mode, circle, fill, cone = { length, width, toward }, shadow_cast, seen_by, discover, strength, owner_strength, reach, without_fog, into_terrain = { depth, falloff }, color = 0xRRGGBB }`
 
-The actor's fog-of-war light. A visible world actor has its profile's projectile light by default; invisible (sprite = false), cursor and screen-space actors have none until given one. A preset string (worm, animal, projectile, crate) uses that kind's profile settings; false removes the light; a table replaces the whole spec, and omitted geometry and `shadow_cast` come from its kind. mode is light (default), dark (shades what its cast sees) or shadow (shades what is hidden from it within reach); darkness wins over light. circle is the lit radius in px; fill = true or { flow = px } fills the circle instead of giving it a hard edge. cone.toward is velocity (default), angle (the [`a:gfx`](#agfx) rotation), facing or degrees. `seen_by` is owner (default: the owning worm's side, per `view_ownership`; public without an owning worm) or everyone. discover = true requires `seen_by` = owner; dark and shadow never record terrain memory. strength (0..255) is for dark and shadow only. Dark and shadow also take (since 0.9.8): without_fog = true, drawn in a match without fog too, as the fog draws darkness with a fully lit floor, covering the names of worms under it; reach (0..700), how far the cast reaches, with circle (no more than reach) how far the darkness spreads inside it; and owner_strength (0..255), what the owner's side sees instead of strength. Dark only: into_terrain = { depth, falloff } (0..32 px each), the darkness going on into the terrain its cast reaches, depth pixels at full, then fading over falloff more, solid pixels only. Changing circle inside reach, strength or owner_strength never casts again, so a darkness may spread or fade every frame. Presentation only: any callback may set it. Reading returns the spec table, or false.
+The actor's fog-of-war light. A visible world actor has its profile's projectile light by default; invisible (sprite = false), cursor and screen-space actors have none until given one. A preset string (worm, animal, projectile, crate) uses that kind's profile settings; false removes the light; a table replaces the whole spec, and omitted geometry and `shadow_cast` come from its kind. mode is light (default), dark (shades what its cast sees) or shadow (shades what is hidden from it within reach); darkness wins over light. circle is the lit radius in px; fill = true or { flow = px } fills the circle instead of giving it a hard edge. cone.toward is velocity (default), angle (the [`a:gfx`](#agfx) rotation), facing or degrees. `seen_by` is owner (default: the owning worm's side, per `view_ownership`; public without an owning worm) or everyone. discover = true requires `seen_by` = owner; dark and shadow never record terrain memory. strength (0..255) is for dark and shadow only. Dark and shadow also take (since 0.9.8): without_fog = true, drawn in a match without fog too, as the fog draws darkness with a fully lit floor, covering the names of worms under it; reach (0..700), how far the cast reaches, with circle (no more than reach) how far the darkness spreads inside it; and owner_strength (0..255), what the owner's side sees instead of strength. Dark only: into_terrain = { depth, falloff } (0..32 px each), the darkness going on into the terrain its cast reaches, depth pixels at full, then fading over falloff more, solid pixels only. color (0xRRGGBB, light mode only) tints the light; a light without_fog needs a color (or dark/shadow mode). Changing circle inside reach, strength or owner_strength never casts again, so a darkness may spread or fade every frame. Presentation only: any callback may set it. Reading returns the spec table, or false.
 
 Units: px; degrees
 
@@ -839,11 +845,11 @@ A cursor actor for click weapons.
 
 ### Object fields
 
-x, y, vx, vy read and write; id, kind, team, alliance and alive read only (alive is false once WA freed it); fuse on mines (read, and written from simulation callbacks: -1 rolls it when the mine triggers, else 0..10000 ms); gravity on mines, crates, oil drums, missiles, arrows and graves (read and write from simulation callbacks: 1 WA's normal, 0 none, Project X's GravityFactor); `worm_id` on graves; damage and `max_damage` on oil drums, visible on drums, mines and arrows, and frame and weapon on arrows (the frame of sprite 46 WA drew into the land, 0 to 31, and the weapon id that fired it; nil for a spawned arrow). visible false: WA stops drawing it, a mine's countdown included, so a pack can draw its own or hide it; WA still moves and explodes it.
+x, y, vx, vy read and write; id, kind, team, alliance and alive read only (alive is false once WA freed it); `is_bit` on a live stock missile (whether it is a cluster bit; nil for anything else); fuse on mines (read, and written from simulation callbacks: -1 rolls it when the mine triggers, else 0..10000 ms); gravity on mines, crates, oil drums, missiles, arrows and graves (read and write from simulation callbacks: 1 WA's normal, 0 none, Project X's GravityFactor); wind on the same kinds (read and write from simulation callbacks: 1 WA's normal, 0 none; a missile's is its weapon's wind effect); `worm_id` on graves; damage and `max_damage` on oil drums, visible on drums, mines and arrows, and frame and weapon on arrows (the frame of sprite 46 WA drew into the land, 0 to 31, and the weapon id that fired it; nil for a spawned arrow). visible false: WA stops drawing it, a mine's countdown included, so a pack can draw its own or hide it; WA still moves and explodes it.
 
 Units: x, y px · vx, vy px/frame · fuse ms
 
-Also: `object.x`, `object.y`, `object.vx`, `object.vy`, `object.id`, `object.kind`, `object.team`, `object.alliance`, `object.alive`, `mine.fuse`, `grave.worm_id`, `drum.damage`, `drum.max_damage`, `drum.visible`, `object.gravity`, `mine.visible`, `arrow.visible`, `arrow.frame`, `arrow.weapon`
+Also: `object.x`, `object.y`, `object.vx`, `object.vy`, `object.id`, `object.kind`, `object.team`, `object.alliance`, `object.alive`, `object.is_bit`, `mine.fuse`, `grave.worm_id`, `drum.damage`, `drum.max_damage`, `drum.visible`, `object.gravity`, `object.wind`, `mine.visible`, `arrow.visible`, `arrow.frame`, `arrow.weapon`
 
 ### `object:hit`
 
@@ -890,6 +896,12 @@ Units: px
 Starts a mine's fuse.
 
 Units: ms
+
+### `mine:disarm`
+
+`mine:disarm()`
+
+Stops a counting mine and puts its fuse back to the one it was built with (or the last `mine.fuse` written before it counted); returns whether it was counting. With its proximity still on, a worm near it sets it off again. Project X's EMP turns proximity off, disarms, then turns it back on. Simulation callbacks only.
 
 ### `grave:revive`
 
@@ -1115,6 +1127,14 @@ Traces a line against the land, with the normal at the hit.
 
 Units: px
 
+### `wa.land.column`
+
+`wa.land.column(x, y0, y1)`
+
+The land in one map column at `x`, from row `y0` to `y1` (both included), top to bottom, as runs of whole rows: each run's first and last row, `{ top1, bottom1, top2, bottom2, ... }`; empty without land. Sees the land as `wa.land.solid` and `wa.world.trace` do. One call a column where a trace down it is one a surface. Post-1.0 DLL builds only: test `wa.land.column` before calling it. Safe in any callback.
+
+Units: px
+
 ### `wa.land.cut`
 
 `wa.land.cut{ x, y, shape = "circle" | "drill" | "torch" | "sprite", radius, facing, angle, sprite, frame }`
@@ -1130,6 +1150,22 @@ Units: px
 Draws a pack frame into the land. `buried = { soften = 1..32, blend = "dither" | "mix" }` softens its edge; `true_colour = true | { blend = 0..1 }` draws its own colours, blended with the ground.
 
 Units: px
+
+### `wa.map`
+
+`wa.map.info()`, `wa.map.objects([type])`, `wa.map.object(name)`, `wa.map.deal()`
+
+The match's map, as the layer frozen with its profile and WA's land file give it: the same on every peer and playback. Nothing changes during a match, so any callback may read it.
+
+`wa.map.info()` is `{ w, h, cavern, theme, theme_dir, theme_index, name, author, has_layer }`. Only a generated map has a theme: `theme` is the level folder WA built it from ("Forest", or a custom theme's own), `theme_dir` that folder's path (`Data\Level\Forest`), and `theme_index` WA's number for a stock theme (nil for a custom one). A PNG or drawn map is its own picture, so all three are nil. `name` and `author` are the layer's.
+
+`wa.map.objects([type])` lists the layer's enabled objects in the map's order, each `{ index, type, name, x, y, params }` in world pixels. A `point` param is `{ x, y }`, a path a list of them, an area its rectangle `{ x1, y1, x2, y2, w, h }` centred on the object; the rest as declared. Disabled objects keep their place on the map file and never reach Lua. Fresh tables every call. `wa.map.object(name)` is one enabled object by name, or nil.
+
+`wa.map.deal()` is the layer's deal, `{ mode = "replace" | "add", weapons = { [id] = ammo } }` (-1 infinite), or nil. Only Core utilities' **Maps may deal** (`core.map_deal`) acts on it: a profile that selects it lets a mission's map give every team its weapons at the first turn start (`replace` starts every other placed weapon at 0). Weapons the profile doesn't place are skipped.
+
+Units: px
+
+Also: `wa.map.info`, `wa.map.objects`, `wa.map.object`, `wa.map.deal`
 
 ### `wa.math`
 
@@ -1201,7 +1237,17 @@ On WA's messages to worms. Name the messages you need in msgs: the engine skips 
 
 `wa.on.missile_frame(fn, { weapons, phase })`
 
-For every WA missile, each frame. Name the weapons whose missiles you need in `weapons` and `"pre"` or `"post"` in `phase`: the engine skips Lua for the rest.
+For every WA missile, each frame. Name the weapons whose missiles you need in `weapons` and `"pre"` or `"post"` in `phase`: the engine skips Lua for the rest. `m.is_bit` is read-only: true for a cluster bit, false for a primary round, available on frame 0.
+
+### `wa.on.missile_contact`
+
+`wa.on.missile_contact(fn, { weapons })`
+
+When one of WA's missiles runs into land or a body, in the simulation: each bounce, and the hit that ends it. WA's own response has already run (the bounce, the bounce sound, the bounce count, or the explosion); the handler runs after WA's frame, in the order WA made the contacts, once per missile and obstacle a frame. `m` is the missile (`m.id` as `wa.on.missile_frame` gives it); if WA ended and freed it on that contact, `m` is `{ id, kind = "missile", alive = false, is_bit }`. `ev.other` is `"land"` or what it hit (a worm, object or actor, in the same freed form if gone). `ev.weapon` is the missile's weapon id; `ev.x`/`ev.y` where WA stopped it; `ev.vx`/`ev.vy` its speed going in (px/frame); `ev.nx`/`ev.ny` the side; `ev.first` whether this was its first contact; `ev.frame` its sprite frame; `ev.is_bit` whether it is a cluster bit (true) or a primary round (false). Name the weapons you need in `weapons`: the engine records nothing for the rest. A simulation callback, so it may spawn, play a sound, or start fire.
+
+Units: px, px/frame
+
+Also: `ev.other`, `ev.weapon`, `ev.x`, `ev.y`, `ev.vx`, `ev.vy`, `ev.nx`, `ev.ny`, `ev.first`, `ev.frame`, `ev.is_bit`
 
 ### `wa.on.contact`
 
@@ -1279,23 +1325,33 @@ Read-only drawing at render time, named draw depths, and a component's own art a
 
 ### `wa.draw.quad`
 
-`wa.draw.quad{ points, color or colors, sprite, frame, blend, depth, uv, visibility }`
+`wa.draw.quad{ points, color or colors, sprite, frame, blend, depth, uv, occluded_by, glow, over_labels, visibility }`
 
-Draws a textured quad; corners in the world. depth places it among the GPU sprites by [`wa.depth`](#wadepth)'s three bands (behind terrain, on the ground, in front of WA's world). `uv = { u0, v0, u1, v1 }` shows part of the frame; `visibility = worm` draws only where that worm is visible.
+Draws a textured quad; corners in the world. depth places it among the GPU sprites by [`wa.depth`](#wadepth)'s three bands (behind terrain, on the ground, in front of WA's world). `uv = { u0, v0, u1, v1 }` shows part of the frame; `visibility = worm` draws only where that worm is visible. `occluded_by = { "terrain", "water" }` says what hides it besides what its depth puts in front: `"terrain"` solid land, `"water"` WA's front water (a draw nearer than `wa.depth.FRONT` goes in the band behind the water instead). `glow = true` draws the tint glow of the `visibility` worm behind it (needs `visibility`); the match builds that glow only for the sheets a weapon lists in `params.worm_art`. `sprite` must be a GPU sheet: a pack sheet, or a stock sprite by its Gfx.dir name once a component lists it in `wa.assets.load{ wa_sprites }` (an unlisted stock name is an error, in a brush as well). `over_labels = true` (post-1.0) draws a front draw over the worms' name, team and health labels too, still under the fog, darkness and the rest of the HUD; a depth of `wa.depth.FRONT` or further, or `occluded_by` water, with it is an error.
 
 Units: px
 
 ### `wa.draw.brush`
 
-`local b = wa.draw.brush{ sprite, frame = 0, blend = "alpha"|"add", depth, color = 0xFFFFFFFF | colors = { c1, c2, c3, c4 }, uv = { u0, v0, u1, v1 } }`, then `b:box(x, y, w, h [, angle [, frame [, color [, visibility]]]])`, `b:boxes(list [, count [, visibility]])`, `b:quads(list [, count [, visibility]])`
+`local b = wa.draw.brush{ sprite, frame = 0, blend = "alpha"|"add", depth, color = 0xFFFFFFFF | colors = { c1, c2, c3, c4 }, uv = { u0, v0, u1, v1 }, occluded_by, glow, over_labels }`, then `b:box(x, y, w, h [, angle [, frame [, color [, visibility]]]])`, `b:boxes(list [, count [, visibility]])`, `b:quads(list [, count [, visibility]])`, `b:keep([{ on_land = true }])`
 
-A sheet made ready to draw once, at setup or in a hook, so drawing many boxes or quads allocates nothing: a `wa.draw.quad` call makes six tables every rendered frame. [`wa.draw.quad`](#wadrawquad) is unchanged; use it for a single quad, colours per corner, or a `uv` cut per call. Use a brush for many boxes or quads that share a sheet and fields. `sprite` is required; `blend` is `"alpha"` or `"add"`; `depth` places it as [`wa.draw.quad`](#wadrawquad) does; `color` is one `0xAARRGGBB` for all four corners, or `colors` four of them; `uv` shows part of the frame, each 0..1. The sheet is looked up at the first draw and kept; a pack path is read as the pack that made the brush.
+A sheet made ready to draw once, at setup or in a hook, so drawing many boxes or quads allocates nothing: a `wa.draw.quad` call makes six tables every rendered frame. [`wa.draw.quad`](#wadrawquad) is unchanged; use it for a single quad, colours per corner, or a `uv` cut per call. Use a brush for many boxes or quads that share a sheet and fields. `sprite` is required; `blend` is `"alpha"` or `"add"`; `depth` places it as [`wa.draw.quad`](#wadrawquad) does; `color` is one `0xAARRGGBB` for all four corners, or `colors` four of them; `uv` shows part of the frame, each 0..1; `occluded_by = { "terrain", "water" }` says what hides a draw besides its depth; `glow = true` draws the tint glow of each draw's `visibility` worm behind it (a brush with `glow` can't be kept); `over_labels = true` (post-1.0, front draws only) puts its draws over the worms' labels too. The sheet is looked up at the first draw and kept; a pack path is read as the pack that made the brush, and a listed stock sprite can be drawn by its Gfx.dir name (`wa.assets.load{ wa_sprites }`). `b.width` / `b.height` are a frame of that sheet in pixels (nil when unknown), read inside `wa.on.draw`.
 
 `b:box` draws a `w` x `h` box centred on (x, y), its corners from the top-left clockwise, turned `angle` radians about the centre (a positive angle turns it clockwise on screen, y pointing down), using the brush's fields. `frame` and `color` replace them for this box; `visibility = worm` draws only where that worm is visible. `b:boxes` draws `count` boxes in one call from a flat list of seven numbers each: `x, y, w, h, angle, frame, color`, every one given; `count` defaults to `#list // 7`. `b:quads` draws free corners from ten numbers each: `x1, y1, x2, y2, x3, y3, x4, y4`, then `frame, color`, as [`wa.draw.quad`](#wadrawquad)'s `points`; `count` defaults to `#list // 10`. `count` is at most 4096, and a list can be refilled without clearing what is past `count`.
 
 Only inside `wa.on.draw`. Presentation only: nothing reaches the simulation. An unknown brush field, a number that is not one, a negative frame, a missing sheet or a list entry that is not a number fails, naming the field (in a list, the box or quad).
 
 Units: px · angle radians
+
+### `brush:keep`
+
+`local kept = b:keep([{ on_land = true }])`, then `kept:boxes(list [, count])`, `kept:quads(list [, count])`, `kept:clear()`, `kept:remove()`, `kept.count`, `kept.visible`
+
+A handle the engine keeps and draws every rendered frame with the brush's fields, so a pack refills it only when what it holds changes (the Weather add-on's glow over settled snow, a map's decorations) instead of handing the same numbers over every frame. The new handle is empty until `kept:boxes` or `kept:quads` fills it: the same flat lists as `b:boxes` / `b:quads`, seven and ten numbers a shape, `count` defaulting to the list's whole shapes, at most 4096 a call. `on_land = true` shows each box or quad only while the land is there at its centre's pixel, read every rendered frame. `kept.count` is how many shapes it holds; `kept.visible = false` stops this machine drawing them; `clear()` empties it and `remove()` drops the handle. A brush with `glow` can't be kept (a kept draw has no visibility worm to glow as). Presentation only: any callback may keep, replace or remove. Since the post-1.0 DLLs.
+
+Units: px
+
+Also: `kept:boxes`, `kept:quads`, `kept:clear`, `kept:remove`, `kept.count`, `kept.visible`
 
 ### `wa.draw.ribbon`
 
@@ -1366,6 +1422,14 @@ The screen's width and height in pixels (0, 0 before the first frame is drawn). 
 `wa.hud.key(name)`
 
 Whether this machine's key is held now, read live from its keyboard: a letter a..z, a digit 0..9, shift, ctrl, alt or tab. Not synchronized: each machine reads its own, so only what it draws may follow it. False while the chat box or the Esc menu is open, or WA isn't the window in front. Inside `wa.on.hud` only.
+
+### `wa.hud.reserve`
+
+`wa.hud.reserve(h)`
+
+Keeps `h` pixels over the wind bar for a pack's own bar there, for this frame. The utility tray and the windows anchored at the bottom right move up over it, at 100 pixels a second. Returns the band's top `y` in screen pixels; the band runs from there `h` down, its bottom 23 up from the screen's bottom, the whole screen across. Each call's band goes over the ones before it, at most 200 pixels a frame in all packs together. A run that doesn't call it gives the room back. Inside `wa.on.hud` only; presentation only.
+
+Units: px
 
 ### `wa.hud.sprite`
 
@@ -1459,7 +1523,7 @@ Resolves a pack sprite name once, for reuse in draw calls.
 
 `wa.assets.load{ sprites, sounds, gpu_prefix, wa_sprites, worm_glow }`
 
-Loads a component's own sprites and sounds on no weapon, from its install: how an add-on draws and plays its own art. wa_sprites (since 0.9.8) names WA's own sprites, by Gfx.dir name or the group "worm" (a worm's poses without a weapon), copied in full colour with the match, so what draws them in colour (`worm.tint`) has them from the start. `worm_glow` (since 0.9.8: true or { radius = 1..16, pad = 0..40, gain = 0.1..8 }) sets the shape of the match's worm glows (the silhouette blurred twice by radius, on cells pad larger each side, brightened by gain; left out: 3, twice the radius and one, 1.6) and makes glows with the match for the placed weapons' own worm poses, so a glowing worm aiming one keeps its glow, and for the sheets the placed weapons draw in the worm's place (params.`worm_art`), for [`a:gfx`](#agfx)'s glow_of.
+Loads a component's own sprites and sounds on no weapon, from its install: how an add-on draws and plays its own art. wa_sprites (since 0.9.8) names WA's own sprites, by Gfx.dir name or the group "worm" (a worm's poses without a weapon), copied in full colour with the match, so what draws them in colour (`worm.tint`) has them from the start, and a listed one can be drawn by its name with `wa.draw.quad` or a brush. `worm_glow` (since 0.9.8: true or { radius = 1..16, pad = 0..40, gain = 0.1..8 }) sets the shape of the match's worm glows (the silhouette blurred twice by radius, on cells pad larger each side, brightened by gain; left out: 3, twice the radius and one, 1.6) and makes glows with the match for the placed weapons' own worm poses, so a glowing worm aiming one keeps its glow, and for the sheets the placed weapons draw in the worm's place (params.`worm_art`), for [`a:gfx`](#agfx)'s glow_of.
 
 ### `wa.sound.play`
 
@@ -1477,7 +1541,39 @@ wa.sound.play(worm, "soundbank/Kamikaze/Collect")
 
 A stock sound can play up to two octaves up or down: pass `{ pitch = semitones }` as the third argument, -24 to 24. `flags` may go in the same table. A pack WAV refuses a pitch.
 
+The target can be a point instead, `wa.sound.play({ x = 812, y = 340 }, sound [, flags | { flags, pitch }])`, in pixels: the sound plays there to its end with no body, a stock sound or a pack WAV alike, panned and faded by its distance from the camera as a body's is. It returns a voice, `v:move(x, y)`, which sets where it plays from (any callback; once the sound has ended, a move does nothing). Nothing about a voice can be read. A point takes only `x` and `y`, and a speech line refuses one (it needs the worm's team). At most 128 point sounds play at once. A DLL up to 1.0.0 refuses a point: a pack that must run there calls it through `pcall` and keeps a hidden speaker actor where it fails.
+
 The bank is a folder of `DATA\User\Speech` (WA's own banks, `Africaan` to `Wideboy`) or `User\Speech` (the player's own); the line is a file of it without `.wav` (`YesSir`, `Collect`, `Hmm`), case ignored. Only the lines a component declares are loaded. A bank a machine doesn't have (a custom bank, or one the digital releases leave out, such as `Jock`) is silent there and noted in `wkluaerror.txt`; the component still loads. Since 0.9.83 (an older DLL refuses the entry).
+
+### `wa.sound.loop`
+
+`local h = wa.sound.loop(target, path, { volume = 1, pitch = 1, fade_ms = 0 })`
+
+Loops a pack WAV at a worm, actor or object, panned and faded by its distance from the camera as WA's own sounds at a body are, until `h:stop{ fade_ms }` or until the target is freed. `volume` is 0..1, `pitch` a factor 0.25..4 (1 the WAV's own), and `fade_ms` 0..60000. `h:set{ volume, pitch, fade_ms }` glides to a new volume and pitch, either or both; a pack sets it as often as every frame to follow the target. At most 32 loops at once, apart from the 8 ambient sounds; a 33rd ends the oldest. A target already dead gives a handle that does nothing.
+
+Presentation only, from any callback: nothing about it can be read back, so a simulation callback may start one on every machine. A DLL up to 1.0.0 has no `wa.sound.loop`: test for it (`if wa.sound.loop then ... end`). A carrying map bee hums with it.
+
+### `voice:move`
+
+`voice:move(x, y)`
+
+Sets where a point sound from `wa.sound.play({ x, y }, ...)` plays from, in pixels. Any callback; once the sound has ended, a move does nothing.
+
+Units: px
+
+### `loop:set`
+
+`h:set{ volume, pitch, fade_ms }`
+
+Glides a `wa.sound.loop` handle to a new volume (0..1) and pitch (a factor, 0.25..4), either or both, over `fade_ms` (0..60000).
+
+### `loop:stop`
+
+`h:stop{ fade_ms }`
+
+Fades a `wa.sound.loop` handle out over `fade_ms` and ends it.
+
+Units: ms
 
 ### `wa.sound.ambient`
 
@@ -1595,9 +1691,9 @@ Units: px
 
 ### `wa.fog.light`
 
-`wa.fog.light{ x, y, kind, mode, circle, cone = { length, width, toward }, shadow_cast, seen_by, owner, discover, strength, owner_strength, reach, without_fog, into_terrain, fade }`
+`wa.fog.light{ x, y, kind, mode, circle, fill, cone = { length, width, toward }, shadow_cast, seen_by, owner, discover, strength, owner_strength, reach, without_fog, into_terrain, color, fade }`
 
-A light without an actor, returning a handle. Same keys as a.light, plus a place, an optional owner worm and fade (milliseconds: the circle closes like a blast's, then the light is removed). Seen by everyone unless owner is given. Its cone needs numeric toward degrees, since it has no heading. With reach, fade closes the spread, not the cast. At most 64 free lights.
+A light without an actor, returning a handle. Same keys as a.light, plus a place, an optional owner worm and fade (milliseconds: the circle closes like a blast's, then the light is removed). Seen by everyone unless owner is given. Its cone needs numeric toward degrees, since it has no heading. With reach, fade closes the spread, not the cast. `color = 0xRRGGBB` tints a light; without_fog needs a color or a dark/shadow mode. At most 64 free lights.
 
 Units: px; degrees; ms
 

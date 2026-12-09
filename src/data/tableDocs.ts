@@ -654,7 +654,7 @@ const BRUSH_SPEC: TableDoc = {
   usedBy: ['wa.draw.brush'],
   source: 'crates/lua-host/src/brush.rs (wa.draw.brush)',
   note:
-    'Pass `visibility` to `brush:box`, `brush:boxes`, or `brush:quads`. `sprite` is required. Draw methods work inside `wa.on.draw` only.',
+    'Pass `visibility` to `brush:box`, `brush:boxes`, or `brush:quads`. `sprite` is required. Draw methods work inside `wa.on.draw` only. `brush:keep` returns a handle the engine draws every frame (fill it with `kept:boxes` / `kept:quads`); `brush.width` / `brush.height` give a frame size inside `wa.on.draw`.',
   example: `local glow = wa.draw.brush({
   sprite = "sprites/Glow.png",
   blend = "add",
@@ -664,13 +664,16 @@ wa.on.draw(function()
   glow:box(x, y, 24, 24, angle)
 end)`,
   fields: [
-    { name: 'sprite', kind: 'sprite', required: true, description: 'Sprite sheet to draw (mod paths resolve against the creating mod).' },
+    { name: 'sprite', kind: 'sprite', required: true, description: 'Sprite sheet to draw (mod paths resolve against the creating mod; a stock sprite by Gfx.dir name once listed in `wa.assets.load{ wa_sprites }`).' },
     { name: 'frame', kind: 'int', description: 'Default frame for every draw. Default 0.' },
     { name: 'blend', kind: 'enum', type: 'blend mode', values: [['alpha', 'alpha'], ['add', 'add']], description: 'Alpha (default) or additive.' },
     { name: 'depth', kind: 'int', description: 'Draw depth (like `wa.draw.quad`). Defaults to the GPU objects band.' },
     { name: 'color', kind: 'int', type: '0xAARRGGBB', description: 'Tint for all four corners. Default 0xFFFFFFFF.' },
     { name: 'colors', kind: 'table', type: '{ c1, c2, c3, c4 }', description: 'Per-corner tint; overrides `color`.' },
     { name: 'uv', kind: 'table', type: '{ u0, v0, u1, v1 }', description: 'Frame sub-rectangle (0..1 each). Defaults to the full frame.' },
+    { name: 'occluded_by', kind: 'table', type: '{ "terrain", "water" }', description: 'What hides the draw besides its depth: solid land, WA\'s front water.' },
+    { name: 'glow', kind: 'bool', description: 'Draws the tint glow of each draw\'s visibility worm behind it. A brush with glow can\'t be kept.' },
+    { name: 'over_labels', kind: 'bool', description: 'Front draws only: draw over the worms\' name, team and health labels too, still under fog and darkness. Errors with `depth` at `wa.depth.FRONT` or further, or with `occluded_by` water.' },
   ],
 };
 

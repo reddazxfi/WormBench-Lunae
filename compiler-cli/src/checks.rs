@@ -4154,8 +4154,11 @@ mod tests {
                 "HudUtilityEntry",
                 "TrailHandle",
                 "BrushHandle",
+                "KeptHandle",
                 "RippleHandle",
                 "AmbientHandle",
+                "LoopHandle",
+                "SoundVoice",
             ]
         );
     }

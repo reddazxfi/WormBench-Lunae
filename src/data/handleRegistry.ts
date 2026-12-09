@@ -39,8 +39,11 @@ export type HandleClassName =
   | 'HudUtilityEntry'
   | 'TrailHandle'
   | 'BrushHandle'
+  | 'KeptHandle'
   | 'RippleHandle'
-  | 'AmbientHandle';
+  | 'AmbientHandle'
+  | 'LoopHandle'
+  | 'SoundVoice';
 
 /**
  * returnType strings in wormbenchDefinitions.ts use the ENGINE's vocabulary
@@ -65,8 +68,11 @@ export const HANDLE_ALIASES: Record<string, HandleClassName> = {
   HudUtilityEntry: 'HudUtilityEntry',
   TrailHandle: 'TrailHandle',
   BrushHandle: 'BrushHandle',
+  KeptHandle: 'KeptHandle',
   RippleHandle: 'RippleHandle',
   AmbientHandle: 'AmbientHandle',
+  LoopHandle: 'LoopHandle',
+  SoundVoice: 'SoundVoice',
 };
 
 /** Every class the union check may consult. */
@@ -83,8 +89,11 @@ export const ALL_HANDLE_CLASSES: HandleClassName[] = [
   'HudUtilityEntry',
   'TrailHandle',
   'BrushHandle',
+  'KeptHandle',
   'RippleHandle',
   'AmbientHandle',
+  'LoopHandle',
+  'SoundVoice',
 ];
 
 export interface ReceiverRow {
@@ -225,6 +234,16 @@ export const RECEIVER_REGISTRY: ReceiverRow[] = [
     rule: 'brush-api',
   },
   {
+    // Kept draw handle (post-1.0): `local kept = b:keep(...)`.
+    // `kept` is a common local name (px_trail uses it for a trail handle), so it
+    // is suggestion-only; the trace from `brush:keep` is the confident path, and
+    // the compound `kept_handle` is the one name the checker claims outright.
+    prefixes: ['kept', 'kept_handle'],
+    diagnose: ['kept_handle'],
+    className: 'KeptHandle',
+    rule: 'kept-api',
+  },
+  {
     // Screen ripple (0.9.83): `local r = wa.view.ripple{...}`.
     // Auto-complete only; `r` is too common a local name to diagnose.
     prefixes: ['ripple'],
@@ -239,6 +258,22 @@ export const RECEIVER_REGISTRY: ReceiverRow[] = [
     diagnose: [],
     className: 'AmbientHandle',
     rule: 'ambient-api',
+  },
+  {
+    // Body-following looped sound (post-1.0): `local hum = wa.sound.loop(...)`.
+    // Auto-complete only; `hum`/`loop` are too common to diagnose.
+    prefixes: ['loop', 'loop_sound', 'hum'],
+    diagnose: [],
+    className: 'LoopHandle',
+    rule: 'loop-api',
+  },
+  {
+    // Point-sound voice (post-1.0): `local v = wa.sound.play({ x, y }, ...)`.
+    // Auto-complete only; `voice` is a plausible local name for anything.
+    prefixes: ['voice', 'sound_voice'],
+    diagnose: [],
+    className: 'SoundVoice',
+    rule: 'voice-api',
   },
 ];
 

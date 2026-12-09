@@ -38,8 +38,13 @@ pub static WA_FUNCTIONS: &[&str] = &[
     "wa.magnetism.sample",
     "wa.land.solid",
     "wa.land.trace",
+    "wa.land.column",
     "wa.land.cut",
     "wa.land.stamp",
+    "wa.map.info",
+    "wa.map.objects",
+    "wa.map.object",
+    "wa.map.deal",
     "wa.worms.all",
     "wa.worms.nearest",
     "wa.crates.all",
@@ -61,6 +66,7 @@ pub static WA_FUNCTIONS: &[&str] = &[
     "wa.sprites.key",
     "wa.sound.play",
     "wa.sound.ambient",
+    "wa.sound.loop",
     "wa.draw.quad",
     "wa.draw.ribbon",
     "wa.draw.random",
@@ -71,6 +77,7 @@ pub static WA_FUNCTIONS: &[&str] = &[
     "wa.hud.line",
     "wa.hud.size",
     "wa.hud.key",
+    "wa.hud.reserve",
     "wa.hud.sprite",
     "wa.hud.rect",
     "wa.hud.text",
@@ -88,6 +95,7 @@ pub static WA_FUNCTIONS: &[&str] = &[
     "wa.on.turn_end",
     "wa.on.turn_cleanup",
     "wa.on.missile_frame",
+    "wa.on.missile_contact",
     "wa.on.worm_message",
     "wa.on.hurt",
     "wa.on.turn_start",
@@ -202,6 +210,7 @@ pub static HANDLE_CLASSES: &[(&str, &[&str])] = &[
     ("WorldHandle", &[
         "impulse",
         "arm",
+        "disarm",
         "hit",
         "revive",
         "warp",
@@ -254,6 +263,13 @@ pub static HANDLE_CLASSES: &[(&str, &[&str])] = &[
         "box",
         "boxes",
         "quads",
+        "keep",
+    ]),
+    ("KeptHandle", &[
+        "boxes",
+        "quads",
+        "clear",
+        "remove",
     ]),
     ("RippleHandle", &[
         "stop",
@@ -261,6 +277,13 @@ pub static HANDLE_CLASSES: &[(&str, &[&str])] = &[
     ("AmbientHandle", &[
         "set",
         "stop",
+    ]),
+    ("LoopHandle", &[
+        "set",
+        "stop",
+    ]),
+    ("SoundVoice", &[
+        "move",
     ]),
 ];
 
@@ -284,6 +307,7 @@ pub static HANDLE_ALL_MEMBERS: &[(&str, &[&str])] = &[
         "gravity",
         "wind",
         "mass",
+        "herd",
         "collision_mask",
         "shape",
         "keys",
@@ -296,6 +320,7 @@ pub static HANDLE_ALL_MEMBERS: &[(&str, &[&str])] = &[
         "aim",
         "aiming",
         "drilling",
+        "poisoned",
         "kind",
         "visible",
         "body_visible",
@@ -378,6 +403,7 @@ pub static HANDLE_ALL_MEMBERS: &[(&str, &[&str])] = &[
         "alive",
         "team",
         "alliance",
+        "is_bit",
         "worm_id",
         "fuse",
         "damage",
@@ -386,6 +412,7 @@ pub static HANDLE_ALL_MEMBERS: &[(&str, &[&str])] = &[
         "frame",
         "weapon",
         "gravity",
+        "wind",
         "camera",
         "x",
         "y",
@@ -393,6 +420,7 @@ pub static HANDLE_ALL_MEMBERS: &[(&str, &[&str])] = &[
         "vy",
         "impulse",
         "arm",
+        "disarm",
         "hit",
         "revive",
         "warp",
@@ -415,6 +443,7 @@ pub static HANDLE_ALL_MEMBERS: &[(&str, &[&str])] = &[
         "msg",
         "phase",
         "weapon",
+        "is_bit",
         "sprite",
         "collision_mask",
     ]),
@@ -469,9 +498,20 @@ pub static HANDLE_ALL_MEMBERS: &[(&str, &[&str])] = &[
         "points",
     ]),
     ("BrushHandle", &[
+        "width",
+        "height",
         "box",
         "boxes",
         "quads",
+        "keep",
+    ]),
+    ("KeptHandle", &[
+        "count",
+        "visible",
+        "boxes",
+        "quads",
+        "clear",
+        "remove",
     ]),
     ("RippleHandle", &[
         "stop",
@@ -479,6 +519,13 @@ pub static HANDLE_ALL_MEMBERS: &[(&str, &[&str])] = &[
     ("AmbientHandle", &[
         "set",
         "stop",
+    ]),
+    ("LoopHandle", &[
+        "set",
+        "stop",
+    ]),
+    ("SoundVoice", &[
+        "move",
     ]),
 ];
 
@@ -504,6 +551,7 @@ pub static RECEIVERS: &[(&str, &str, &str, &str)] = &[
     ("obj", "WorldHandle", "world-object-api", ""),
     ("object", "WorldHandle", "world-object-api", ""),
     ("brush", "BrushHandle", "brush-api", ""),
+    ("kept_handle", "KeptHandle", "kept-api", ""),
 ];
 
 /// `(wa.X.all, handle class)` -- what a `for _, v in <wa.X.all()>` loop binds.

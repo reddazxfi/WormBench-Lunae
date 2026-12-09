@@ -77,6 +77,31 @@ describe('1.0 verb review: the new surface is real', () => {
     'local function f(worm)\n  worm.shots = 3\n  return worm.shots_used\nend',
     'local function f(object) return object.alive end',
     'local function f(mine) mine.fuse = -1 end',
+    // Post-1.0 DLLs: map layers, missile contacts, HUD band, land columns.
+    'local info = wa.map.info()\nlocal objects = wa.map.objects("px.sentry")\nlocal one = wa.map.object("blue_spawn")\nlocal deal = wa.map.deal()',
+    'wa.on.missile_contact(function(m, ev)\n  local other, weapon, x, y = ev.other, ev.weapon, ev.x, ev.y\nend, { weapons = { "px.javelin" } })',
+    'wa.on.hud(function()\n  local y = wa.hud.reserve(28)\nend)',
+    'local runs = wa.land.column(100, 0, 2000)',
+    // occluded_by, glow and the brush frame size.
+    'local function f(worm)\n  wa.on.draw(function()\n    wa.draw.quad({ points = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } }, occluded_by = { "terrain", "water" }, glow = true, visibility = worm })\n  end)\nend',
+    'local b = wa.draw.brush({ sprite = "sprites/Glow.png", occluded_by = { "water" } })\nwa.on.draw(function()\n  local w, h = b.width, b.height\nend)',
+    // Kept draws.
+    'local b = wa.draw.brush({ sprite = "sprites/Glow.png" })\nlocal kept = b:keep({ on_land = true })\nwa.on.draw(function()\n  kept:boxes({}, 0)\n  kept:quads({}, 0)\n  kept:clear()\n  kept:remove()\nend)',
+    // Object wind and a mine\'s disarm.
+    'local function f(object)\n  object.wind = 0.5\n  return object.wind\nend',
+    'local function f(mine)\n  return mine:disarm()\nend',
+    // A light\'s colour, and a release that counts as landing.
+    'local function f(a) a.light = { circle = 120, color = 0xFF4030 } end',
+    'local light = wa.fog.light({ x = 0, y = 0, circle = 100, color = 0x00FF00 })',
+    'local function f(worm) worm:release(0, 0, { landed = true }) end',
+    // Post-1.0 DLLs: point sounds, body loops, is_bit, herding, poison and over_labels.
+    'local v = wa.sound.play({ x = 812, y = 340 }, "sounds/boom.wav")\nv:move(820, 340)',
+    'local function f(worm)\n  local hum = wa.sound.loop(worm, "sounds/hum.wav", { volume = 0.8, pitch = 1.2 })\n  hum:set({ volume = 0.4, fade_ms = 300 })\n  hum:stop({ fade_ms = 500 })\nend',
+    'local function f(m) return m.is_bit end',
+    'wa.on.missile_contact(function(m, ev)\n  return m.is_bit, ev.is_bit\nend, { weapons = { "px.javelin" } })',
+    'local function f(object) return object.is_bit end',
+    'local function f(worm)\n  worm.herd = 5\n  return worm.herd, worm.poisoned\nend',
+    'local function f(worm)\n  wa.on.draw(function()\n    wa.draw.quad({ points = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } }, sprite = "wbrth1", depth = wa.depth.FRONT, over_labels = true })\n  end)\nend',
   ];
 
   it.each(silent)('%s is real 1.0 API and produces no finding', (src) => {

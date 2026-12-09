@@ -53,11 +53,28 @@ function normalizeKind(kind: EngineKind): {
   return { kind: 'int' }; // a single bit constant
 }
 
-const SRC = join('WormBench-main-source', 'web', 'weapon-editor', 'record_fields.json');
+// The vendored engine tree is the canonical location, but a developer working
+// from a full clone keeps it beside this repo instead. Try the known spots in
+// order so `--check` works in both layouts; `WORMBENCH_ENGINE` overrides them.
+const ENGINE_CANDIDATES = [
+  process.env.WORMBENCH_ENGINE,
+  'WormBench-main-source',
+  join('..', 'WormBench-engine'),
+  join('..', 'WormForgeNew'),
+].filter((p): p is string => Boolean(p));
+
+const RECORD_FIELDS_REL = join('web', 'weapon-editor', 'record_fields.json');
+const SRC =
+  ENGINE_CANDIDATES.map((root) => join(root, RECORD_FIELDS_REL)).find(existsSync) ??
+  join(ENGINE_CANDIDATES[0] ?? 'WormBench-main-source', RECORD_FIELDS_REL);
 const OUT = join('src', 'data', 'recordFields.ts');
 
 if (!existsSync(SRC)) {
-  console.error(`${SRC} is missing. Record-field data cannot be generated without the engine tree.`);
+  console.error(
+    `Record-field data is missing. Looked for ${RECORD_FIELDS_REL} under:\n` +
+      ENGINE_CANDIDATES.map((p) => `  - ${join(p, RECORD_FIELDS_REL)}`).join('\n') +
+      `\nSet WORMBENCH_ENGINE to the engine checkout, or vendor it as WormBench-main-source/.`
+  );
   process.exit(1);
 }
 

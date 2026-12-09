@@ -73,8 +73,11 @@ const HANDLE_CLASSES = new Set([
   'HudUtilityEntry',
   'TrailHandle',
   'BrushHandle',
+  'KeptHandle',
   'RippleHandle',
   'AmbientHandle',
+  'LoopHandle',
+  'SoundVoice',
 ]);
 
 lines.push('/// (class name, method names) for the handle classes the checker resolves.');

@@ -290,15 +290,61 @@ in `spec/verbs.md`, the editor tables and both Rust checkers.
 - `wa.world.trace` and `wa.world.collides` take `"actors"` and `"missiles"` in
   `with`, plus `grab = { "object", "worm", "projectile" }`.
 
+## Added by the post-1.0 DLLs
+
+These are on the engine's `next-dll` branch after 1.0.0. The editor tables and
+both Rust checkers now know them, so they are documented and not reported as
+typos; the `land.column`, brush-size and kept-draw verbs are guarded by the
+engine itself, so test for them before calling on an older DLL.
+
+- `wa.map.info()`, `wa.map.objects([type])`, `wa.map.object(name)` and
+  `wa.map.deal()` expose the match's frozen map layer: size, theme, placed
+  objects, and a mission's weapon deal (`core.map_deal`).
+- `wa.on.missile_contact(fn, { weapons })` runs after WA's frame for every
+  obstacle a WA missile runs into: each bounce and the hit that ends it.
+- `wa.hud.reserve(h)` keeps a band over the wind bar for a pack's own bar; the
+  utility tray and bottom-right windows move up over it.
+- `wa.land.column(x, y0, y1)` lists the land in one map column as runs of whole
+  rows (`{ top1, bottom1, ... }`).
+- `wa.draw.quad` and `wa.draw.brush` take `occluded_by = { "terrain", "water" }`
+  and `glow = true`; a brush also has `width` and `height`.
+- `brush:keep({ on_land = true })` returns a kept handle the engine draws every
+  rendered frame; `kept:boxes`, `kept:quads`, `kept:clear`, `kept:remove`,
+  `kept.count` and `kept.visible` fill and manage it.
+- `mine:disarm()` stops a counting mine and restores its built fuse;
+  `object.wind` reads and writes a stock object's wind factor.
+- `a.light` and `wa.fog.light` take `color = 0xRRGGBB` (light mode only).
+- `worm:release(vx, vy, { tumble, suppress_auto_parachute, landed })`: `landed`
+  counts the worm as having touched land (the Swim Suit's water).
+- `wa.sound.play({ x, y }, sound [, flags])` plays a stock sound or pack WAV
+  at a point with no body and returns a voice (`v:move(x, y)`); at most 128
+  point sounds at once, and a speech line refuses a point.
+- `wa.sound.loop(target, path, { volume, pitch, fade_ms })` loops a pack WAV
+  at a worm, actor or object and returns a `LoopHandle` (`h:set`, `h:stop`).
+- `m.is_bit` on `wa.on.missile_frame`, `ev.is_bit` on `wa.on.missile_contact`
+  (and on a freed missile snapshot) and on a weapon claim's `on_explode`
+  event, and `object.is_bit` on a live stock missile: true for a cluster bit,
+  false for a primary round, nil for anything else.
+- `worm.herd` reads and writes WA's native herd size for a placed or thrown
+  weapon (1..99, default 3); `fires.herd` is its weapon-data boolean alias.
+- `worm.poisoned` is true while WA draws the worm green for its poison.
+- `wa.draw.quad` and `wa.draw.brush` take `over_labels = true` (front draws
+  only) to draw over the worms' labels as well as the world, and a `sprite`
+  may name a stock sprite once a component lists it in
+  `wa.assets.load{ wa_sprites }`.
+
 ## Generated contract in 1.0
 
-The editor and both Rust checkers pin these values:
+The editor and both Rust checkers pin these values. The counts also include the
+verbs and handle classes added by the post-1.0 `next-dll` builds (the map
+namespace, missile contacts, kept draws and the HUD band), so they can be higher
+than the 1.0 release's own tables:
 
 | Name | Count |
 |---|---:|
-| `WA_FUNCTIONS` | 141 |
-| `HANDLE_CLASSES` | 14 |
-| `RECEIVERS` | 16 |
+| `WA_FUNCTIONS` | 149 |
+| `HANDLE_CLASSES` | 17 |
+| `RECEIVERS` | 17 |
 | `LOOP_ELEMENT` | 8 |
 | `KNOWN_GLOBALS` | 38 |
 | `WORM_STATES` (debug labels) | 32 |
@@ -306,7 +352,7 @@ The editor and both Rust checkers pin these values:
 | `SETTABLE_WORM_STATES` | 5 |
 | `SPEC_KEYS` | 66 |
 | `PROJECTILE_KEYS` | 8 |
-| `RECORD_FIELDS` | 257 |
+| `RECORD_FIELDS` | 260 |
 
 Regenerate and verify from the editor repo:
 

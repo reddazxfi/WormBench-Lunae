@@ -58,6 +58,11 @@ pub const RULES: &[RuleInfo] = &[
         origin: "engine_data.rs",
     },
     RuleInfo {
+        id: "kept-api",
+        summary: "`kept:` calls a method that KeptHandle does not have.",
+        origin: "engine_data.rs",
+    },
+    RuleInfo {
         id: "lockstep-pairs",
         summary: "`pairs()` iterates in hash order, and hash order differs per peer. Use a deterministic key order or `ipairs`.",
         origin: "checks.rs",

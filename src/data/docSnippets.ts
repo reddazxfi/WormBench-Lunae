@@ -1742,6 +1742,73 @@ wa.on.frame(function()
   field:move(420, 300)
 end)`,
   },
+  "wa.on.missile_contact": {
+    source: "WormBench API example",
+    code: `wa.on.missile_contact(function(m, ev)
+  if ev.other == "land" then
+    wa.log("missile " .. m.id .. " hit the ground")
+  end
+end, { weapons = { "px.javelin" } })`,
+  },
+  "WorldHandle:disarm": {
+    source: "WormBench API example",
+    code: `local function defuse(mine)
+  if mine:disarm() then
+    wa.log("mine stopped counting")
+  end
+end`,
+  },
+  "BrushHandle:keep": {
+    source: "WormBench API example",
+    code: `local kept = brush:keep({ on_land = true })
+wa.on.frame(function()
+  kept:boxes(box_list)
+end)`,
+  },
+  "KeptHandle:boxes": {
+    source: "WormBench API example",
+    code: `local function place(boxes)
+  kept:boxes(boxes)
+end`,
+  },
+  "KeptHandle:quads": {
+    source: "WormBench API example",
+    code: `local function reshape(quads)
+  kept:quads(quads, #quads // 10)
+end`,
+  },
+  "KeptHandle:clear": {
+    source: "WormBench API example",
+    code: `wa.on.turn_end(function()
+  kept:clear()
+end)`,
+  },
+  "KeptHandle:remove": {
+    source: "WormBench API example",
+    code: `wa.on.turn_end(function()
+  kept:remove()
+end)`,
+  },
+  "LoopHandle:set": {
+    source: "WormBench API example",
+    code: `local hum = wa.sound.loop(worm, "sounds/hum.wav", { volume = 0.8 })
+wa.on.hud(function()
+  hum:set({ volume = 0.4, fade_ms = 500 })
+end)`,
+  },
+  "LoopHandle:stop": {
+    source: "WormBench API example",
+    code: `wa.on.turn_end(function()
+  hum:stop({ fade_ms = 500 })
+end)`,
+  },
+  "SoundVoice:move": {
+    source: "WormBench API example",
+    code: `local v = wa.sound.play({ x = 812, y = 340 }, "sounds/boom.wav")
+wa.on.frame(function()
+  v:move(820, 340)
+end)`,
+  },
 };
 
 export function docSnippetFor(key: string): DocSnippet | undefined {
