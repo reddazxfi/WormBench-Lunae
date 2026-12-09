@@ -250,6 +250,19 @@ function recordTree(prefix: string): TableField[] {
 function recordGroups(): TableField[] {
   return RECORD_GROUPS.map((group) => {
     const children = recordTree(group);
+    // `fires.herd` is a record_table alias, not a raw field in the engine's
+    // generated field table: it writes native herding (+0x34) on a placed or
+    // thrown weapon, and `wa.weapons.data` reports it back alongside
+    // `fires.subtype`. Add it here so completion offers it, but leave the
+    // generated RECORD_FIELDS untouched.
+    if (group === 'fires') {
+      children.push({
+        name: 'herd',
+        kind: 'bool',
+        description:
+          'Native WA herding for a placed or thrown weapon (`fires.type = 2`: Dynamite, Mine, Sheep, Mad Cow, Canister): keys 1..5, the Herd Size HUD, one ammo per body launched. Equivalent to `fires.subtype = 1`; can\'t be combined with `fires.subtype` or a raw `[0x34]` write. Non-placed weapons refuse it.',
+      });
+    }
     return {
       name: group,
       kind: 'table' as const,

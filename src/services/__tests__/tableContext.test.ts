@@ -215,11 +215,13 @@ describe('the docs themselves', () => {
     }
   });
 
-  it('wa.weapons.data reports fires.as, and the replace spec does not offer it', () => {
+  it('wa.weapons.data reports fires.as and fires.herd, and the replace spec offers herd but not as', () => {
     const data = findTableDoc('wa.weapons.data')!;
     expect(fieldAt(data, ['fires', 'as'])?.kind).toBe('enum');
+    expect(fieldAt(data, ['fires', 'herd'])?.kind).toBe('bool');
     const spec = findTableDoc('wa.weapons.replace')!;
     expect(fieldAt(spec, ['fires', 'as'])).toBeNull();
+    expect(fieldAt(spec, ['fires', 'herd'])?.kind).toBe('bool');
   });
 
   it('marks the API 4 removals with where they moved', () => {
