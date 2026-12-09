@@ -9,21 +9,20 @@
 
 This is a wish-list, not a commitment. PX exposes raw engine classes
 (`CGObject`, `CTurnGame`, `CDisplay`, `CBitmap`, …); WormBench exposes curated
-verbs. Most “PX has X” rows are therefore intentional non-goals. The rows below
-are the ones where PX enables something a pack can actually use and WormBench
-cannot do without engine work.
+verbs. Most “PX has X” rows are therefore intentional non-goals. The verdict
+column separates real gaps from what is already covered, cosmetic or a helper.
 
 ## Verdict table
 
 | Capability | PX | WormBench today | Verdict |
 |---|---|---|---|
 | Send/read chat | `M_CHAT` | none | **missing** |
-| Custom peer messages | `M_PXMESSAGE`, `CHashStore`, `CMessageData.params[16]` | none | **missing** |
+| Custom peer messages | `M_PXMESSAGE` (network queue, two ints) | no wire API; simulation callbacks already run on every peer | **cross-pack / presentation only** |
 | End / skip a turn, force the active worm | `M_SKIPTURN`, `M_SETWORM`, `CouldSkipTurn` | `worm:take` / `release{turn="freeze"}` only | **partial** |
 | Change a worm's team | `M_SETTEAM` | team is read-only after spawn | **missing** |
 | Declare a winner / end the match | `SetTeamWon` | `wa.teams.surrender` only | **partial** |
 | Raise/lower water, sudden death level | `M_WATERRISE`, `ALevel` | `wa.world.water()` read only | **missing** |
-| Electric stun / taze | `SetMessageElectric`, `TazeArtificial`, `UnTazeArtificial` | `wa.world.electrical_trace/nearby` only (finds arcs, cannot apply one) | **missing** |
+| Electric stun / taze | `SetMessageElectric`, `TazeArtificial`, `UnTazeArtificial` | covered by the electrical mod: `worm:take{turn="freeze"}`, `body_visible`, `worm:hit{kind="taze"}`, custom sprites | **covered (Lua)** |
 | Screen shake | `ShakeX` / `ShakeY` | `wa.view.ripple` (warp), no shake | **missing** |
 | Rope colour | `ropeClrA` / `ropeClrB` | none | **missing** |
 | Persistent settings/storage | `CFile` / pack file access | none (sandbox) | **missing** |
@@ -54,7 +53,8 @@ cannot do without engine work.
 
 ## PX messages, mapped
 
-Most of PX's `M_*` burst is already covered one-for-one. The five with no
+Most of PX's `M_*` burst is already covered one-for-one. `M_PXMESSAGE` is not a
+missing simulation feature; see the section after the table. The rows with no
 equivalent are the real work:
 
 | PX message | WormBench |
@@ -79,9 +79,76 @@ equivalent are the real work:
 | `M_SETTEAM` | **none** (team fixed at spawn) |
 | `M_WATERRISE` | **none** (water read only) |
 | `M_CHAT` | **none** |
-| `M_PXMESSAGE` | **none** |
+| `M_PXMESSAGE` | no simulation gap; see below |
 
-## The missing pieces, in priority order
+## `PXMESSAGE`, precisely
+
+PX's message support is two different things:
+
+- `RegisterPXMessage()` allocates a unique `EMType`. PX uses it for **local**
+  object-to-object messages too; the touch sensor, for example, calls
+  `notify->Message(ts, M_TOUCHSENSOR, ...)` on the same machine. WormBench does
+  not need that: Lua already has direct handles and `on.contact` / actor
+  callbacks.
+- `GG->queue2->AddPXMessage(type, a, b)` puts an event on WA's **network
+  queue**, delivered to every peer as `M_PXMESSAGE`. The payload is a type plus
+  two integers. It is a broadcast notification, not a data channel.
+
+In WormBench, a simulation callback is already the broadcast. Lua runs the same
+simulation code on every peer (`wa.on.frame` is documented as “on every machine
+alike”), so if the turn player’s callback spawns an actor, changes the wind or
+fires a weapon, every peer does the same thing; there is no message to send.
+The one thing PX needed the wire for was **input**: local key state that the
+other peers cannot derive. WormBench now ships that natively as
+`wa.world.keys()` / `wa.world.pointer()` / `wa.keys`, turn-gated. The engine’s
+`W1` commit is exactly this diagnosis: local input that never goes on the wire
+parts the simulations; the answer is a synchronised input channel, which
+`wa.keys` is.
+
+So `PXMESSAGE` can only do something callbacks cannot when the event starts
+**outside** the simulation:
+
+1. **Cross-pack/component messages.** One installed pack tells another
+   something on the same machine. This is not networking: both run in the same
+   match. WormBench’s module environments are private and the porting report
+   already flags that only same-pack `shared.*` works. If packs need to talk,
+   the clean fix is a local bus or a declared dependency + exported module, not
+   a wire protocol.
+2. **Presentation-only events from an off-turn player.** A ping, emote,
+   spectator mark or “look here”. Safe only because they never touch physics;
+   they need their own presentation channel, not a simulation message.
+3. **A HUD/render action that must become a simulation action.** The active
+   player clicks a custom widget at render time and the click has to become a
+   physics change on the next tick. The correct shape is a deferred command
+   queued into the next simulation callback, not a peer broadcast: the callback
+   then runs everywhere. `wa.keys` already lets the active player drive menus
+   and choices from inside the simulation, and `wa.world.pointer()` is
+   synchronised, so most of this is already possible without a wire API.
+4. **An engine event with no typed hook yet.** A generic bus would let the
+   engine emit “event X” without designing a proper hook, but that is how a
+   surface rots. Add the typed hook instead.
+5. **Chat.** That is `M_CHAT`, not `M_PXMESSAGE`, and is player text rather
+   than simulation state.
+
+What it must not be is a general `wa.net.send` for simulation. PX’s own KeySync
+shows the failure mode: its message was not replay-recorded until a native v8
+trailer section was added, and letting any peer inject a simulation event is
+the desync the engine’s `W0`/`W1` work was about. A pack message that can
+change physics would need stable per-frame ordering, a byte cap, replay
+recording and checkpointing; that is a much larger contract than “callbacks but
+over the network”.
+
+Rule of thumb:
+
+- Changes the simulation → simulation callback, from synchronised turn-player
+  input. No message API.
+- Same machine, other pack → local bus or explicit module dependency.
+- Presentation only, off-turn → presentation channel.
+- Text → chat API.
+
+That is why the priority list below no longer asks for a peer message bus.
+
+## The gaps, in priority order
 
 ### 1. Chat
 
@@ -106,29 +173,29 @@ wa.chat.send("Need a bridge here.", { to = "team" })
 whether online chat is readable at all. Do not call the send from draw/HUD-only
 code. Keep speech (soundbank lines) separate from text chat.
 
-### 2. Custom peer messages
+### 2. Cross-pack messaging (local, optional)
 
-**PX:** `M_PXMESSAGE` plus `CMessageData.params[16]` and a hash store.
+**PX:** `RegisterPXMessage` / `M_PXMESSAGE`, mostly so one PX module can talk to
+another.
 
-**Why it matters:** votes, secret choices, ready checks, “pick a loadout” UI and
-anything else where two machines must agree on a value that is not already
-simulation state. Today a pack can only encode such choices by mutating the
-simulation, which is fragile.
+**Why it matters:** packs that cooperate (a tazer, a magnet, a bowling ball, a
+sentry) currently need the same bundle. The porting report calls this gap
+“partial”: only same-pack `shared.*` tables are supported.
 
-**Sketch:**
+**Sketch:** a same-machine bus, no network semantics:
 
 ```lua
-wa.net.send(tag, payload)          -- payload: number, string, bool, or a
-                                   -- small table of those
-wa.on.net(tag, function(from, payload) end)
+wa.bus.emit(tag, payload)       -- delivered on this machine, next simulation
+wa.bus.on(tag, function(from, payload) end)
 ```
 
-**Notes:** the hard one. It must ride the existing lockstep carrier with a
-stable per-frame order, a byte cap and rate limiting, and it must never be
-allowed to change simulation state outside the simulation tick. If that cannot
-be guaranteed, skip it rather than ship a desync source. A deterministic
-alternative for many cases is “both peers derive it from simulation state”; say
-so in the docs before adding a wire API.
+or, preferably, an explicit exported module from a declared dependency
+(`wf.sdk` style), which is easier to version and audit.
+
+**Notes:** this does not need the lockstep carrier, because it never crosses
+machines. If a use case does need another peer, it falls under the rule above:
+simulation callbacks already run everywhere; off-turn presentation needs its own
+channel. Do not implement this as `wa.net.send`.
 
 ### 3. Turn flow
 
@@ -171,29 +238,21 @@ wa.world.set_sudden_death(level)   -- optional
 trailer. Check interaction with drowning, camera clamps and cavern maps.
 `set_water` alone is a small, high-value addition.
 
-### 5. Electric stun / taze
+### 5. Electric stun / taze — covered by a Lua mod
 
 **PX:** `SetMessageElectric`, `SetMessageElectricDmg`,
 `SetMessageElectricMissile`, `TazeArtificial`, `UnTazeArtificial`.
 
-**Why it matters:** lightning guns, stun rods, chain arcs, “hold the worm in
-place” weapons. WormBench can find what an arc would hit
-(`wa.world.electrical_trace` / `electrical_nearby`) but cannot apply WA's own
-stun.
+**WormBench:** the electrical mod does this without a native verb. It finds
+targets with `wa.world.electrical_trace` / `electrical_nearby`, hides the
+worm’s body, calls `worm:take{ turn = "freeze" }`, draws its own tazed sprite,
+applies `worm:hit{ amount = ..., kind = "taze" }` plus velocity, and
+`worm:release` when the hold ends (`examples/px/lib/electrical.lua`). Native
+stun animation is not required to make the weapon read correctly.
 
-**Sketch:**
-
-```lua
-worm:shock{
-  frames = 30,        -- WA's electric stun length
-  damage = 10,
-  vx = 0, vy = 0,     -- optional launch
-  retain_speed = false,
-}
-```
-
-**Notes:** native stun animation and AI lockout are the point; a manual
-`worm:hit` + `object:impulse` does not reproduce them.
+**So:** no engine work. The only thing to verify in a port is that
+`take{turn="freeze"}` plus the chosen sprite reproduces the PX feel, and that
+the hold is released on turn changes, death and timeouts.
 
 ### 6. Screen shake
 
@@ -281,8 +340,8 @@ These are engine internals PX exposes, not capabilities worth copying:
   by `wa.land.cut/stamp/solid/column` and `wa.map`.
 - `CDisplay`, `CWormsApp`, `CTeamBar`, `CGUIText` — frontend/display internals;
   `wa.hud.*` and `wa.draw.*` cover the use cases.
-- `CHashStore` / `CHashRecord` — the transport behind `M_PXMESSAGE`; expose a
-  message API, not the hash table.
+- `CHashStore` / `CHashRecord` — the transport behind `M_PXMESSAGE`; if packs
+  need to talk, expose a local bus or module export, not the hash table.
 - Direct `CMissile`/`CMine`/`CFire` construction — `wa.weapons`, `wa.mines`,
   `wa.fire`, `wa.actors` cover it with clearer contracts.
 - `CHashRecord.params[16]`-style untyped payloads — use named tables.
@@ -294,7 +353,8 @@ These are engine internals PX exposes, not capabilities worth copying:
 2. **Screen shake**, **scheme snapshot**, **active worm / team colour** — cheap
    quality-of-life.
 3. **Water set**, **turn flow** — high value, needs replay and turn-order work.
-4. **Custom messages** — only with a lockstep-safe design.
-5. **Taze**, **team change**, **spawn helper**, **rope colour** — niche but
-   unlock specific ports.
+4. **Cross-pack bus** — only if packs actually need to talk; a declared
+   dependency + exported module is usually better. Not a peer message API.
+5. **Team change**, **spawn helper**, **rope colour** — niche but unlock
+   specific ports.
 6. **Native label rendering**, **stock icon read** — only if asked.
