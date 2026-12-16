@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { StudioHeader } from './components/StudioHeader';
 import { UpperCornerTree } from './components/UpperCornerTree';
+import { TomlTree, type TomlSelection } from './components/TomlTree';
+import { isManifestPath, isTomlCard, resolveTomlCard } from './data/tomlDocs';
 import { DocPane } from './components/DocPane';
 import { CodeEditor, CodeEditorHandle } from './components/CodeEditor';
 import { ConsoleOutput } from './components/ConsoleOutput';
@@ -1822,6 +1824,21 @@ const [savedFiles, setSavedFiles] = useState<Record<string, string>>(() => {
     }
   };
 
+  // A mod.toml is open, so the sidebar shows the manifest keys instead of the
+  // API tree. Only the manifest swaps: profiles are the ModLoader UI kit's
+  // business, and a Lua file keeps the normal tree.
+  const manifestOpen = isManifestPath(activeFile);
+
+  // A TOML tree click resolves the key into the card the pane renders.
+  const handleSelectTomlField = (selection: TomlSelection) => {
+    const card = resolveTomlCard(selection.sectionId, selection.fieldName);
+    if (!card) return;
+    setSelectedSymbolItem(card);
+    if (window.innerWidth < 1024) {
+      setMobileTab('docs');
+    }
+  };
+
   // All combined classes (built-in + custom).
   // mergeCustomClasses again -- the SAME call runFileCheck makes over the AST
   // symbols, so the API tree and the post-check symbols state can never drift
@@ -2034,8 +2051,11 @@ const [savedFiles, setSavedFiles] = useState<Record<string, string>>(() => {
             )}
           </button>
 
-          {/* Keyboard Reference. Renamed from "Keycode Tester" in §36: there are no
-              keycodes. This lists the nine fields wa.world.keys() actually returns. */}
+          {/* Keyboard Reference. Renamed from "Keycode Tester" in §36, because
+              wa.world.keys() returns a fixed fifteen fields and no key codes.
+              KeySync then added a second surface under the same question, so the
+              dialog now keeps them apart: the stock table, and wa.keys, which
+              does take any virtual-key code 0x00..0xFF. */}
           <button
             onClick={() => setIsKeyboardRefOpen(true)}
             className={`flex items-center gap-1 px-2.5 py-1.5 rounded border font-medium transition-colors ${
@@ -2043,7 +2063,7 @@ const [savedFiles, setSavedFiles] = useState<Record<string, string>>(() => {
                 ? 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-300'
                 : 'bg-[#202631] hover:bg-[#2b3341] text-[#cfdbe8] border-[#2e3745]'
             }`}
-            title="Which keys WormBench reads, and what each one does"
+            title="The stock wa.world.keys() table, and every key wa.keys can watch"
           >
             <Keyboard className="w-3.5 h-3.5 text-sky-500" />
             <span className="hidden sm:inline">Keys</span>
@@ -2232,25 +2252,38 @@ const [savedFiles, setSavedFiles] = useState<Record<string, string>>(() => {
               mobileTab === 'docs' ? 'hidden lg:flex' : 'flex'
             }`}
           >
-            <UpperCornerTree
-              variables={symbols.variables || []}
-              enumerations={symbols.enums || []}
-              functions={symbols.functions || []}
-              classes={combinedClasses}
-              existingMods={EXISTING_MODS}
-              tableDocs={TABLE_DOCS}
-              workspace={workspaceModel}
-              workspaceName={modFolder?.name}
-              dirtyFiles={dirtyFiles}
-              activeFile={activeFile}
-              onOpenWorkspaceFile={handleOpenWorkspaceFile}
-              selectedItem={selectedSymbolItem}
-              onSelectItem={handleSelectTreeItem}
-              onInsertCode={handleInsertCode}
-              onOpenEngineModal={() => setIsEngineModalOpen(true)}
-              isLight={isLight}
-              surface={appSurfaces}
-            />
+            {manifestOpen ? (
+              <TomlTree
+                file={activeFile}
+                existingMods={EXISTING_MODS}
+                workspaceId={workspaceModel?.id ?? null}
+                selectedItem={isTomlCard(selectedSymbolItem) ? selectedSymbolItem : null}
+                onSelectField={handleSelectTomlField}
+                onSelectMod={(mod) => handleSelectTreeItem('mod', mod)}
+                isLight={isLight}
+                surface={appSurfaces}
+              />
+            ) : (
+              <UpperCornerTree
+                variables={symbols.variables || []}
+                enumerations={symbols.enums || []}
+                functions={symbols.functions || []}
+                classes={combinedClasses}
+                existingMods={EXISTING_MODS}
+                tableDocs={TABLE_DOCS}
+                workspace={workspaceModel}
+                workspaceName={modFolder?.name}
+                dirtyFiles={dirtyFiles}
+                activeFile={activeFile}
+                onOpenWorkspaceFile={handleOpenWorkspaceFile}
+                selectedItem={selectedSymbolItem}
+                onSelectItem={handleSelectTreeItem}
+                onInsertCode={handleInsertCode}
+                onOpenEngineModal={() => setIsEngineModalOpen(true)}
+                isLight={isLight}
+                surface={appSurfaces}
+              />
+            )}
           </div>
 
           {/* Horizontal Splitter Drag Handle between Tree & Docs */}
@@ -2273,6 +2306,7 @@ const [savedFiles, setSavedFiles] = useState<Record<string, string>>(() => {
               selectedItem={selectedSymbolItem}
               onInsertCode={handleInsertCode}
               onLoadTemplate={handleLoadTemplate}
+              onSelectItem={handleSelectTreeItem}
               isLight={isLight}
               surface={appSurfaces}
             />
@@ -2612,3 +2646,4 @@ const [savedFiles, setSavedFiles] = useState<Record<string, string>>(() => {
     </div>
   );
 }
+

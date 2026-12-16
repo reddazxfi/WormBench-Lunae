@@ -505,7 +505,7 @@ const WEAPON_SPEC: TableDoc = {
   note:
     '`wa.weapons.replace` claims the slot assigned to this weapon component; don\'t pass a slot index.',
   example: `wa.weapons.replace({
-  copy_from = "bazooka",
+  copy_from = "stock.bazooka",
   name = "Heavy Bazooka",
   missile = {
     explosion = { power = 80, push_pct = 60 },
@@ -607,9 +607,9 @@ const LIGHT_SPEC: TableDoc = {
   id: 'a.light',
   title: 'Fog light',
   summary:
-    'Light spec for `a.light` and `wa.fog.light`. Presentation only; never affects simulation.',
+    'Light spec for `a.light` and `wa.fog.light`. Visual only; never affects simulation.',
   usedBy: ['a.light', 'wa.fog.light'],
-  source: '0.9.11 release verb list (`spec/verbs 9.11 api 4.0.txt`)',
+  source: 'crates/lua-host/src/api.rs (bind_fog) + crates/lua-host/src/light.rs',
   note:
     '`a.light` also accepts a preset string (`"projectile"`) or `false` to disable; `wa.fog.light` requires a table. Call `wa.fog.defaults()` for all defaults.',
   fields: [
@@ -644,7 +644,7 @@ const FOG_SETTINGS: TableDoc = {
   title: 'Fog settings',
   summary: 'Updates live fog settings starting from current values.',
   usedBy: ['wa.fog.set'],
-  source: '0.9.11 release verb list (`spec/verbs 9.11 api 4.0.txt`)',
+  source: 'crates/lua-host/src/api.rs (bind_fog, fog_value)',
   note:
     'Call `wa.fog.defaults()` for the full list of settings and defaults. Invalid keys or values error without changing the fog.',
   fields: [
@@ -742,7 +742,7 @@ const HUD_WINDOW: TableDoc = {
   summary:
     'WA-styled text window sized to its content and open until closed or match end.',
   usedBy: ['wa.hud.window'],
-  source: 'WormBench verb reference',
+  source: 'crates/lua-host/src/hud_window.rs',
   note:
     'Max 32 open. Fades out while the weapon panel is open unless `over_panel = true`.',
   example: `local window = wa.hud.window({
@@ -782,6 +782,817 @@ window:close()`,
   ],
 };
 
+const WORLD_SWEEP: TableDoc = {
+  tableDoc: true,
+  id: 'wa.world.trace',
+  title: 'World sweep / overlap',
+  summary: 'Sweeps a circle against terrain and world objects, or tests one circle for overlap.',
+  usedBy: ['wa.world.trace', 'wa.world.collides'],
+  source: 'crates/lua-host/src/spawn.rs (shape_query)',
+  note: 'Positions are pixels. radius is a whole number of pixels, 0 to 64. Omit with to test terrain only.',
+  example: 'local hit = wa.world.trace({\n  x0 = worm.x, y0 = worm.y, x1 = aim_x, y1 = aim_y,\n  radius = 6, with = { "terrain", "worms" },\n})',
+  fields: [
+    { name: 'x0', kind: 'number', type: 'px', required: true, description: 'Sweep start X. Required by wa.world.trace.' },
+    { name: 'y0', kind: 'number', type: 'px', required: true, description: 'Sweep start Y. Required by wa.world.trace.' },
+    { name: 'x1', kind: 'number', type: 'px', required: true, description: 'Sweep end X. Required by wa.world.trace.' },
+    { name: 'y1', kind: 'number', type: 'px', required: true, description: 'Sweep end Y. Required by wa.world.trace.' },
+    { name: 'x', kind: 'number', type: 'px', description: 'Overlap centre X, for wa.world.collides instead of x0/y0/x1/y1.' },
+    { name: 'y', kind: 'number', type: 'px', description: 'Overlap centre Y, for wa.world.collides instead of x0/y0/x1/y1.' },
+    { name: 'radius', kind: 'int', type: '0..64 px', description: 'Swept or tested circle radius; whole pixels. Default 0.' },
+    {
+      name: 'with',
+      kind: 'table',
+      type: '{ target, ... }',
+      values: [
+        ['terrain', 'terrain'], ['worms', 'worms'], ['crates', 'crates'], ['oil', 'oil'],
+        ['mines', 'mines'], ['graves', 'graves'], ['actors', 'actors'], ['missiles', 'missiles'],
+      ],
+      description: 'What the circle tests against. Defaults to { "terrain" }.',
+    },
+    { name: 'ignore', kind: 'table', type: '{ handle, ... }', description: 'World handles or entities to leave out of the test.' },
+    {
+      name: 'grab',
+      kind: 'table',
+      type: '{ "object" | "worm" | "projectile", ... }',
+      values: [['object', 'object'], ['worm', 'worm'], ['projectile', 'projectile']],
+      description: 'For wa.world.trace: only actors whose grab matches one of these. Left out, every actor is tested.',
+    },
+  ],
+};
+
+const WORLD_BLAST: TableDoc = {
+  tableDoc: true,
+  id: 'wa.world.blast',
+  title: 'World blast & explosion',
+  summary: 'Deals radial damage with linear falloff from body centres and cuts a terrain crater.',
+  usedBy: ['wa.world.blast', 'wa.world.explode'],
+  source: 'crates/lua-host/src/spawn.rs (blast spec)',
+  note: 'Simulation callbacks only. Distances are pixels. damage is 0..10000, radius 1..8192, push_pct 0..1000, and terrain_radius 0..200.',
+  example: 'wa.world.blast({ x = worm.x, y = worm.y, owner = worm, damage = 60, radius = 120, terrain_radius = 60 })',
+  fields: [
+    { name: 'x', kind: 'number', type: 'px', required: true, description: 'Blast centre X.' },
+    { name: 'y', kind: 'number', type: 'px', required: true, description: 'Blast centre Y.' },
+    { name: 'owner', kind: 'handle', type: 'worm | actor', description: 'Owner credited with the blast; defaults to the callback worm.' },
+    { name: 'damage', kind: 'int', type: '0..10000', description: 'Maximum damage at the centre. Default 90.' },
+    { name: 'radius', kind: 'int', type: '1..8192 px', description: 'Damage and push radius. Default 184.' },
+    { name: 'push_pct', kind: 'int', type: '0..1000', description: 'Push force as a percentage. Default 60.' },
+    { name: 'terrain_radius', kind: 'int', type: '0..200 px', description: 'Crater radius; 0 cuts no terrain. Default 90 for blast, 0 for explode.' },
+    { name: 'kind', kind: 'string', description: 'Optional explosion kind name forwarded to the blast.' },
+  ],
+};
+
+const MAGNETISM_FIELD: TableDoc = {
+  tableDoc: true,
+  id: 'wa.magnetism.field',
+  title: 'Magnetic field',
+  summary: 'Registers a match-wide magnetic field on an actor or at a fixed point.',
+  usedBy: ['wa.magnetism.field'],
+  source: 'crates/lua-host/src/magnetism.rs',
+  note: 'Simulation callbacks only. Fields sum across mods and vanish when their source does. Max 256 per match.',
+  example: 'local field = wa.magnetism.field({ source = magnet_actor, range = 170, strength = 14000, polarity = "repel" })',
+  fields: [
+    { name: 'source', kind: 'handle', type: 'actor', description: 'Live actor the field follows. Use this or x/y, not both.' },
+    { name: 'x', kind: 'number', type: 'px', description: 'Point field X.' },
+    { name: 'y', kind: 'number', type: 'px', description: 'Point field Y.' },
+    { name: 'range', kind: 'number', type: 'px', description: 'Reach of the field. Default 170.' },
+    { name: 'strength', kind: 'number', description: 'Field strength before distance falloff. Default 14000.' },
+    { name: 'max_force', kind: 'number', type: 'px/frame', description: 'Clamp on the force applied per body. Default 12.' },
+    { name: 'softening', kind: 'number', description: 'Softens the force near the centre to avoid singularities. Default 5.' },
+    { name: 'polarity', kind: 'enum', values: [['repel', 'repel'], ['attract', 'attract']], description: 'Push bodies away or pull them in. Default "repel".' },
+    { name: 'enabled', kind: 'bool', description: 'Whether the field acts right away. Default true.' },
+    { name: 'native', kind: 'bool', description: 'Let the native engine apply the field; false leaves it to Lua. Default true.' },
+  ],
+};
+
+const CRATE_SPAWN: TableDoc = {
+  tableDoc: true,
+  id: 'wa.crates.spawn',
+  title: 'Crate spawn',
+  summary: 'Spawns a weapon, utility, or health crate delivered by chute, teleport, or immediately.',
+  usedBy: ['wa.crates.spawn'],
+  source: 'crates/lua-host/src/api.rs (crate_args)',
+  note: 'Simulation callbacks only. Weapon and utility crates draw from the match crate deck unless contents is set.',
+  example: 'local crate = wa.crates.spawn({ x = worm.x, y = worm.y, kind = "health", health = 40, drop = "teleport" })',
+  fields: [
+    { name: 'x', kind: 'number', type: 'px', required: true, description: 'Crate X.' },
+    { name: 'y', kind: 'number', type: 'px', required: true, description: 'Crate Y.' },
+    { name: 'kind', kind: 'enum', values: [['weapon', 'weapon'], ['utility', 'utility'], ['health', 'health']], description: 'Crate kind. Default "weapon".' },
+    { name: 'contents', kind: 'string', type: 'weapon id', description: 'Weapon the crate holds, instead of drawing from the deck.' },
+    { name: 'amount', kind: 'int', type: '-1..99', description: 'Ammo in the crate; -1 means infinite. Requires contents.' },
+    { name: 'health', kind: 'int', type: '1..1000', description: 'Health restored by a health crate. Default 25; health crates only.' },
+    { name: 'drop', kind: 'enum', values: [['chute', 'chute'], ['teleport', 'teleport'], ['none', 'none']], description: 'Delivery style. Default "chute"; "none" places it immediately.' },
+  ],
+};
+
+const CRATE_ODDS: TableDoc = {
+  tableDoc: true,
+  id: 'wa.crates.set_odds',
+  title: 'Crate drop odds',
+  summary: 'Each kind chance per turn drop, in percent; the remainder is no crate.',
+  usedBy: ['wa.crates.odds', 'wa.crates.set_odds'],
+  source: 'crates/lua-host/src/api.rs (bind_crate_odds)',
+  note: 'Simulation callbacks only. Applies to spawned, mystery, and Crate Shower crates for the rest of the round.',
+  example: 'wa.crates.set_odds({ weapon = 50, health = 25, utility = 10 })',
+  fields: [
+    { name: 'weapon', kind: 'int', type: '0..100 %', description: 'Chance of a weapon crate per turn drop.' },
+    { name: 'health', kind: 'int', type: '0..100 %', description: 'Chance of a health crate per turn drop.' },
+    { name: 'utility', kind: 'int', type: '0..100 %', description: 'Chance of a utility crate per turn drop.' },
+  ],
+};
+
+const CRATE_SHARES: TableDoc = {
+  tableDoc: true,
+  id: 'wa.crates.set_shares',
+  title: 'Crate weapon shares',
+  summary: 'Each weapon share of its kind crates, in percent, with round-start weights for the rest.',
+  usedBy: ['wa.crates.shares', 'wa.crates.set_shares'],
+  source: 'crates/lua-host/src/api.rs (bind_crate_odds)',
+  note: 'Simulation callbacks only. A value of false restores that weapon round-start weighting. Remaining weapons split the rest by their round-start weights.',
+  example: 'wa.crates.set_shares({ ["px.javelin"] = 40, ["stock.bazooka"] = false })',
+  fields: [
+    { name: '["<weapon id>"]', kind: 'int', type: '0..100 % | false', description: 'Share for one weapon ID, or false to restore its round-start weighting.' },
+  ],
+};
+
+const CRATE_DROP: TableDoc = {
+  tableDoc: true,
+  id: 'wa.crates.set_drop',
+  title: 'Crate drop style',
+  summary: 'Makes crates pop into place with an optional pitch and height, or restores the stock drops.',
+  usedBy: ['wa.crates.set_drop'],
+  source: 'crates/lua-host/src/api.rs (crate_drop)',
+  note: 'Simulation callbacks only. Call with "pop" and a table, or with false/nothing to restore WA chutes and teleports.',
+  example: 'wa.crates.set_drop("pop", { pitch = 4, height = { min = 16, max = 48 } })',
+  fields: [
+    { name: 'how', kind: 'enum', type: 'first argument', values: [['pop', 'pop'], ['false', 'false']], description: '"pop" uses this style; false restores the stock drops.' },
+    { name: 'pitch', kind: 'number', type: '0..12 semitones', description: 'Pitch shift of the pop sound. Default 0.' },
+    { name: 'height', kind: 'any', type: '0..100 px | { min, max }', description: 'Pop height in whole pixels, or a min/max range. Default 0.' },
+  ],
+};
+
+const HUD_TRAY: TableDoc = {
+  tableDoc: true,
+  id: 'wa.hud.tray.add',
+  title: 'HUD tray entry',
+  summary: 'Adds a weapon or short text cell to the top-right HUD tray using weapon-panel styling.',
+  usedBy: ['wa.hud.tray.add'],
+  source: 'crates/lua-host/src/hud_tray.rs',
+  note: 'Client-local; safe in any callback. Max 32 entries across all mods. Adding the same team + weapon/text returns the existing entry.',
+  example: 'wa.hud.tray.add({ weapon = "stock.bazooka", team = 1, key = "TAB" })',
+  fields: [
+    { name: 'weapon', kind: 'string', type: 'weapon id', description: 'Placed or stock weapon whose icon and ammo the cell shows. Use this or text.' },
+    { name: 'text', kind: 'string', type: '1..4 bytes', description: 'Short text cell instead of a weapon icon.' },
+    { name: 'team', kind: 'int', type: '1..6', required: true, description: 'Team whose tray the entry belongs to, usually worm.team.' },
+    { name: 'key', kind: 'string', type: 'up to 8 bytes', description: 'Key label shown under the cell. false clears it.' },
+    { name: 'to', kind: 'enum', values: [['coalition', 'coalition'], ['active', 'active'], ['all', 'all']], description: 'Audience that sees the cell. Defaults to the turn team side.' },
+    { name: 'lit', kind: 'bool', description: 'Keep the entry after its team runs out of ammo.' },
+    { name: 'progress', kind: 'number', type: '0..1 | false', description: 'Fill the cell with a progress overlay; false clears it.' },
+    { name: 'greyed', kind: 'bool', description: 'Draw the cell greyed out.' },
+  ],
+};
+
+const HUD_UTILITIES: TableDoc = {
+  tableDoc: true,
+  id: 'wa.hud.utilities.add',
+  title: 'HUD utility entry',
+  summary: 'Adds a weapon icon to the stock utility tray above the wind bar.',
+  usedBy: ['wa.hud.utilities.add'],
+  source: 'crates/lua-host/src/hud_utilities.rs',
+  note: 'Client-local; safe in any callback. Worm entries show on that worm turn and drop on death; team entries show on that team turn. Max 32 across all mods.',
+  example: 'wa.hud.utilities.add({ weapon = "stock.low_gravity", team = 1 })',
+  fields: [
+    { name: 'weapon', kind: 'string', type: 'weapon id', required: true, description: 'Placed or stock weapon ID whose icon is shown.' },
+    { name: 'worm', kind: 'handle', type: 'worm', description: 'Show while this worm has the turn. Use this or team, not both.' },
+    { name: 'team', kind: 'int', type: '1..6', description: 'Show while this team has the turn. Use this or worm, not both.' },
+  ],
+};
+
+const SOUND_PLAY: TableDoc = {
+  tableDoc: true,
+  id: 'wa.sound.play',
+  title: 'Sound playback',
+  summary: 'Plays a WAV from a worm or actor, or from a world point, with optional pitch and flags.',
+  usedBy: ['wa.sound.play'],
+  source: 'crates/lua-host/src/spawn.rs (bind_sound, sound_point)',
+  note: 'Client-local; safe in any callback. Sounds are not synchronized and never affect the simulation.',
+  example: 'local voice = wa.sound.play(worm, "soundbank/Weapons/Bazooka", { pitch = 2 })',
+  fields: [
+    { name: 'emitter', kind: 'any', type: 'worm | actor | { x, y }', required: true, description: 'First argument: an entity the sound follows, or a point to play from.' },
+    { name: 'sound', kind: 'string', type: 'soundbank/Bank/Line | pack WAV', description: 'Stock voice name or a pack-relative WAV path.' },
+    { name: 'pitch', kind: 'int', type: '-12..12 semitones', description: 'Playback pitch offset.' },
+    { name: 'flags', kind: 'int', description: 'WA sound flags passed through to the stock voice.' },
+  ],
+};
+
+const WEAPONS_FIRE: TableDoc = {
+  tableDoc: true,
+  id: 'wa.weapons.fire',
+  title: 'Weapon fire event',
+  summary: 'Calls a placed weapon on_fire handler by ID without wind-up or ammo cost.',
+  usedBy: ['wa.weapons.fire'],
+  source: 'crates/lua-host/src/api.rs (weapons.fire)',
+  note: 'Simulation callbacks only. Positions are pixels and speeds are pixels per frame. Extra keys are passed through to on_fire.',
+  example: 'wa.weapons.fire({ weapon = "stock.baseball_bat", worm = worm, x = worm.x, y = worm.y })',
+  fields: [
+    { name: 'weapon', kind: 'string', type: 'weapon id', required: true, description: 'Placed weapon whose on_fire handler runs.' },
+    { name: 'worm', kind: 'handle', type: 'worm', required: true, description: 'Worm firing the weapon.' },
+    { name: 'x', kind: 'number', type: 'px', description: 'Fire origin X; defaults to the worm position.' },
+    { name: 'y', kind: 'number', type: 'px', description: 'Fire origin Y; defaults to the worm position.' },
+    { name: 'vx', kind: 'number', type: 'px/frame', description: 'Aim velocity X forwarded to the handler. Default 0.' },
+    { name: 'vy', kind: 'number', type: 'px/frame', description: 'Aim velocity Y forwarded to the handler. Default 0.' },
+    { name: 'extra', kind: 'any', description: 'Any other key (for example `damage`) is copied into the event table untouched.' },
+  ],
+};
+
+const DRAW_TILES: TableDoc = {
+  tableDoc: true,
+  id: 'wa.draw.tiles',
+  title: 'Tile layer',
+  summary: 'Draws a slanted grid of square tiles across a world rect.',
+  usedBy: ['wa.draw.tiles'],
+  source: 'crates/lua-host/src/weather_layers.rs',
+  note: 'Inside wa.on.draw only. size is at least 1 px; frame = -1 skips drawing. The layer fades in over fade px below from.',
+  example: 'wa.draw.tiles({ sprite = "sprites/rain", size = 8, x = 0, y = -40, slant = 2, view = view })',
+  fields: [
+    { name: 'sprite', kind: 'sprite', required: true, description: 'Sprite sheet to draw.' },
+    { name: 'view', kind: 'table', type: 'world rect', required: true, description: 'Rect to cover, usually the view passed to wa.on.draw.' },
+    { name: 'size', kind: 'number', type: '>= 1 px', description: 'Tile width and height.' },
+    { name: 'x', kind: 'number', type: 'px', description: 'Grid anchor X.' },
+    { name: 'y', kind: 'number', type: 'px', description: 'Grid anchor Y.' },
+    { name: 'slant', kind: 'number', type: 'px per px', description: 'Horizontal shift per vertical pixel.' },
+    { name: 'frame', kind: 'int', description: 'Tile frame; -1 skips drawing. One tile in thin shows frame - 1.' },
+    { name: 'thin', kind: 'number', type: '0..1', description: 'Fraction of tiles that use the thin variant.' },
+    { name: 'depth', kind: 'int', description: 'Draw depth.' },
+    { name: 'blend', kind: 'enum', values: [['alpha', 'alpha'], ['add', 'add']], description: 'Blend mode.' },
+    { name: 'color', kind: 'int', type: '0xAARRGGBB', description: 'Tile tint.' },
+    { name: 'from', kind: 'number', type: 'px', description: 'Y below which the layer draws.' },
+    { name: 'fade', kind: 'number', type: 'px', description: 'Fade-in distance below from.' },
+    { name: 'to', kind: 'number', type: 'px', description: 'Y at which the layer stops.' },
+  ],
+};
+
+const DRAW_FLAKES: TableDoc = {
+  tableDoc: true,
+  id: 'wa.draw.flakes',
+  title: 'Flake layer',
+  summary: 'Draws deterministic scattered flakes over a world rect, one grid layer per class factor.',
+  usedBy: ['wa.draw.flakes'],
+  source: 'crates/lua-host/src/weather_layers.rs',
+  note: 'Inside wa.on.draw only. A cell spawns a flake when its hash is under keep (out of 65536); the hash also picks offset, sway, size, alpha, and frame.',
+  example: 'wa.draw.flakes({ sprite = "sprites/snow", frames = { 0, 1 }, cell = 24, size = 3, view = view })',
+  fields: [
+    { name: 'sprite', kind: 'sprite', required: true, description: 'Sprite sheet to draw.' },
+    { name: 'view', kind: 'table', type: 'world rect', required: true, description: 'Rect to cover.' },
+    { name: 'frames', kind: 'table', type: '{ int, int }', description: 'Two frame indices the hash chooses between.' },
+    { name: 'classes', kind: 'table', type: '{ number, ... }', description: 'Parallax factors; one grid layer is drawn per factor.' },
+    { name: 'cell', kind: 'number', type: 'px', description: 'Grid cell size.' },
+    { name: 'size', kind: 'number', type: 'px', description: 'Flake size.' },
+    { name: 'sway', kind: 'number', type: 'px', description: 'Horizontal sway amplitude.' },
+    { name: 'alpha', kind: 'int', type: '0..255', description: 'Flake opacity.' },
+    { name: 'x', kind: 'number', type: 'px', description: 'Grid anchor X.' },
+    { name: 'y', kind: 'number', type: 'px', description: 'Grid anchor Y.' },
+    { name: 'drift', kind: 'number', type: 'px/frame', description: 'Horizontal drift per frame.' },
+    { name: 'fall', kind: 'number', type: 'px/frame', description: 'Vertical fall per frame.' },
+    { name: 'seed', kind: 'int', description: 'Hash seed for the scatter.' },
+    { name: 'keep', kind: 'int', type: '0..65536', description: 'Spawn threshold: a cell keeps a flake when its hash is below this.' },
+    { name: 'now', kind: 'number', type: 'ms', description: 'Animation clock.' },
+    { name: 'from', kind: 'number', type: 'px', description: 'Y below which the layer draws.' },
+    { name: 'fade', kind: 'number', type: 'px', description: 'Fade-in distance below from.' },
+    { name: 'depth', kind: 'int', description: 'Draw depth.' },
+    { name: 'blend', kind: 'enum', values: [['alpha', 'alpha'], ['add', 'add']], description: 'Blend mode.' },
+  ],
+};
+
+const DRAW_PUFFS: TableDoc = {
+  tableDoc: true,
+  id: 'wa.draw.puffs',
+  title: 'Cloud puff band',
+  summary: 'Draws rows of cloud puffs across a world rect.',
+  usedBy: ['wa.draw.puffs'],
+  source: 'crates/lua-host/src/weather_layers.rs',
+  note: 'Inside wa.on.draw only. spacing is at least 1 px; alpha is 0..1.',
+  example: 'wa.draw.puffs({ sprite = "sprites/cloud", rows = 3, y = 20, spacing = 120, gap = 40, view = view })',
+  fields: [
+    { name: 'sprite', kind: 'sprite', required: true, description: 'Cloud sprite.' },
+    { name: 'view', kind: 'table', type: 'world rect', required: true, description: 'Rect to cover.' },
+    { name: 'rows', kind: 'int', description: 'Number of rows.' },
+    { name: 'y', kind: 'number', type: 'px', description: 'Y of the first row.' },
+    { name: 'spacing', kind: 'number', type: '>= 1 px', description: 'Horizontal distance between puffs.' },
+    { name: 'gap', kind: 'number', type: 'px', description: 'Vertical distance between rows.' },
+    { name: 'drift', kind: 'number', type: 'px/frame', description: 'Horizontal drift per frame.' },
+    { name: 'now', kind: 'number', type: 'ms', description: 'Animation clock.' },
+    { name: 'frame', kind: 'int', description: 'Sprite frame.' },
+    { name: 'color', kind: 'int', type: '0xRRGGBB', description: 'Puff tint.' },
+    { name: 'alpha', kind: 'number', type: '0..1', description: 'Puff opacity.' },
+    { name: 'depth', kind: 'int', description: 'Draw depth.' },
+    { name: 'blend', kind: 'enum', values: [['alpha', 'alpha'], ['add', 'add']], description: 'Blend mode.' },
+  ],
+};
+
+const LAND_CUT: TableDoc = {
+  tableDoc: true,
+  id: 'wa.land.cut',
+  title: 'Terrain cut',
+  summary: 'Cuts terrain with a circle, drill, blowtorch tunnel, or sprite-shaped mask.',
+  usedBy: ['wa.land.cut'],
+  source: 'crates/lua-host/src/spawn.rs (land.cut)',
+  note: 'Simulation callbacks only. A sprite cut removes its opaque pixels; radius is capped at 200.',
+  example: 'wa.land.cut({ x = worm.x, y = worm.y, shape = "circle", radius = 24 })',
+  fields: [
+    { name: 'x', kind: 'number', type: 'px', required: true, description: 'Cut centre X.' },
+    { name: 'y', kind: 'number', type: 'px', required: true, description: 'Cut centre Y.' },
+    { name: 'shape', kind: 'enum', values: [['circle', 'circle'], ['drill', 'drill'], ['torch', 'torch'], ['sprite', 'sprite']], description: 'Cut shape. Default "circle".' },
+    { name: 'radius', kind: 'int', type: '1..200 px', description: 'Cut radius.' },
+    { name: 'facing', kind: 'int', type: '-1 | 1', description: 'Drill or torch direction.' },
+    { name: 'angle', kind: 'number', type: '-1..1', description: 'Drill or torch angle.' },
+    { name: 'sprite', kind: 'sprite', description: 'Mask sprite for shape "sprite".' },
+    { name: 'frame', kind: 'int', description: 'Mask frame.' },
+  ],
+};
+
+const LAND_STAMP: TableDoc = {
+  tableDoc: true,
+  id: 'wa.land.stamp',
+  title: 'Terrain stamp',
+  summary: 'Stamps a sprite frame into terrain collision and graphics, optionally buried under the surface.',
+  usedBy: ['wa.land.stamp'],
+  source: 'crates/lua-host/src/spawn.rs (land.stamp)',
+  note: 'Simulation callbacks only. true_colour blends the sprite colour instead of using its mask.',
+  example: 'wa.land.stamp({ sprite = "sprites/javelin_stamp.png", frame = 0, x = worm.x, y = worm.y })',
+  fields: [
+    { name: 'sprite', kind: 'sprite', required: true, description: 'Sprite to stamp.' },
+    { name: 'frame', kind: 'int', description: 'Sprite frame.' },
+    { name: 'x', kind: 'number', type: 'px', required: true, description: 'Stamp X.' },
+    { name: 'y', kind: 'number', type: 'px', required: true, description: 'Stamp Y.' },
+    { name: 'buried', kind: 'table', type: '{ soften = 1..32, blend = "dither" | "mix" }', description: 'Bury the stamp beneath existing terrain.' },
+    { name: 'true_colour', kind: 'any', type: 'bool | { blend = 0..1 }', description: 'Keep sprite colour instead of a solid mask.' },
+  ],
+};
+
+const MINE_SPAWN: TableDoc = {
+  tableDoc: true,
+  id: 'wa.mines.spawn',
+  title: 'Mine spawn',
+  summary: 'Spawns a stock mine that WA flies, arms, triggers, and explodes.',
+  usedBy: ['wa.mines.spawn'],
+  source: 'crates/lua-host/src/api.rs (mine_args)',
+  note: 'Simulation callbacks only. owner = "none" creates a neutral map mine. Speeds are px/frame; fuse and arm are milliseconds.',
+  example: 'local mine = wa.mines.spawn({ owner = worm, x = worm.x, y = worm.y, fuse = 400, damage = 50 })',
+  fields: [
+    { name: 'owner', kind: 'any', type: 'worm | actor | "none"', required: true, description: 'Mine owner, or "none" for a neutral mine.' },
+    { name: 'x', kind: 'number', type: 'px', required: true, description: 'Spawn X.' },
+    { name: 'y', kind: 'number', type: 'px', required: true, description: 'Spawn Y.' },
+    { name: 'vx', kind: 'number', type: 'px/frame', description: 'Launch velocity X.' },
+    { name: 'vy', kind: 'number', type: 'px/frame', description: 'Launch velocity Y.' },
+    { name: 'fuse', kind: 'int', type: 'ms', description: 'Fuse time before detonation.' },
+    { name: 'arm', kind: 'int', type: 'ms', description: 'Delay before the mine arms.' },
+    { name: 'damage', kind: 'int', description: 'Explosion damage.' },
+    { name: 'radius', kind: 'int', type: 'px', description: 'Explosion radius.' },
+    { name: 'dud_proof', kind: 'bool', description: 'Never become a dud.' },
+    { name: 'triggered', kind: 'bool', description: 'Start already triggered.' },
+    { name: 'terrain_keep_speed_pct', kind: 'int', type: '0..1000 %', description: 'Speed kept after hitting terrain.' },
+    { name: 'on_contact', kind: 'function', description: 'Called when the mine contacts something.' },
+  ],
+};
+
+const OIL_SPAWN: TableDoc = {
+  tableDoc: true,
+  id: 'wa.oil.spawn',
+  title: 'Oil drum spawn',
+  summary: 'Spawns a stock oil drum, snapped onto terrain by default.',
+  usedBy: ['wa.oil.spawn'],
+  source: 'crates/lua-host/src/api.rs (oil.spawn)',
+  note: 'Simulation callbacks only.',
+  example: 'local drum = wa.oil.spawn({ x = worm.x, y = worm.y, snap = true })',
+  fields: [
+    { name: 'x', kind: 'number', type: 'px', required: true, description: 'Spawn X.' },
+    { name: 'y', kind: 'number', type: 'px', required: true, description: 'Spawn Y.' },
+    { name: 'snap', kind: 'bool', description: 'Drop onto terrain. Default true; false spawns at the exact point.' },
+  ],
+};
+
+const CURSOR_SPAWN: TableDoc = {
+  tableDoc: true,
+  id: 'wa.cursor.spawn',
+  title: 'Cursor actor spawn',
+  summary: 'Creates a synchronized cursor actor that follows world pointer coordinates with cursor ease-in.',
+  usedBy: ['wa.cursor.spawn'],
+  source: 'crates/lua-host/src/spawn.rs (cursor.spawn)',
+  note: 'Simulation callbacks only. The cursor is an actor; use its handle for movement and drawing.',
+  example: 'wa.cursor.spawn({ owner = worm, on = function(c, ev) ... end })',
+  fields: [
+    { name: 'owner', kind: 'handle', type: 'worm', required: true, description: 'Worm that controls the cursor.' },
+    { name: 'on', kind: 'function', type: 'function(c, ev)', description: 'Cursor event handler.' },
+    { name: 'sprite', kind: 'sprite', description: 'Cursor sprite. Default "cursor".' },
+    { name: 'x', kind: 'number', type: 'px', description: 'Initial X.' },
+    { name: 'y', kind: 'number', type: 'px', description: 'Initial Y.' },
+  ],
+};
+
+const WEAPON_RETARGET: TableDoc = {
+  tableDoc: true,
+  id: 'wa.weapons.retarget',
+  title: 'Weapon retarget',
+  summary: 'Swaps the flight and cluster sprites of a placed weapon at runtime.',
+  usedBy: ['wa.weapons.retarget'],
+  source: 'crates/lua-host/src/api.rs (weapons.retarget)',
+  note: 'Simulation callbacks only. Sprites use WA sprite names.',
+  example: 'wa.weapons.retarget({ weapon = "stock.bazooka", sprite = "banana" })',
+  fields: [
+    { name: 'weapon', kind: 'string', type: 'weapon id', required: true, description: 'Placed weapon to retarget.' },
+    { name: 'sprite', kind: 'sprite', description: 'Replacement flight sprite.' },
+    { name: 'cluster_sprite', kind: 'sprite', description: 'Replacement cluster sprite.' },
+  ],
+};
+
+const WEAPON_CLICK: TableDoc = {
+  tableDoc: true,
+  id: 'wa.weapons.click',
+  title: 'Weapon click event',
+  summary: 'Calls a placed weapon on_click handler by ID.',
+  usedBy: ['wa.weapons.click'],
+  source: 'crates/lua-host/src/api.rs (weapons.click)',
+  note: 'Simulation callbacks only. Positions are px and speeds px/frame.',
+  example: 'wa.weapons.click({ weapon = "stock.sheep_strike", worm = worm, x = worm.x, y = worm.y, vx = 5 })',
+  fields: [
+    { name: 'weapon', kind: 'string', type: 'weapon id', required: true, description: 'Placed weapon whose on_click handler runs.' },
+    { name: 'worm', kind: 'handle', type: 'worm', required: true, description: 'Worm clicking.' },
+    { name: 'x', kind: 'number', type: 'px', description: 'Click X.' },
+    { name: 'y', kind: 'number', type: 'px', description: 'Click Y.' },
+    { name: 'vx', kind: 'number', type: 'px/frame', description: 'Aim velocity X.' },
+    { name: 'vy', kind: 'number', type: 'px/frame', description: 'Aim velocity Y.' },
+  ],
+};
+
+const WEAPON_NOTIFY_GRANT: TableDoc = {
+  tableDoc: true,
+  id: 'wa.weapons.notify_grant',
+  title: 'Weapon grant event',
+  summary: 'Emits a weapon_grant event for script-granted weapons without changing ammo.',
+  usedBy: ['wa.weapons.notify_grant'],
+  source: 'crates/lua-host/src/grants.rs (notify)',
+  note: 'Simulation callbacks only. items is a list of { weapon, amount } records.',
+  example: 'wa.weapons.notify_grant({ worm = worm, items = { { weapon = "stock.grenade", amount = 2 } } })',
+  fields: [
+    { name: 'worm', kind: 'handle', type: 'worm', required: true, description: 'Worm receiving the grant.' },
+    { name: 'items', kind: 'table', type: '{ { weapon, amount }, ... }', required: true, description: 'Weapons and amounts to report.' },
+    { name: 'x', kind: 'number', type: 'px', description: 'Grant position X.' },
+    { name: 'y', kind: 'number', type: 'px', description: 'Grant position Y.' },
+  ],
+};
+
+const SOUND_AMBIENT: TableDoc = {
+  tableDoc: true,
+  id: 'wa.sound.ambient',
+  title: 'Ambient sound',
+  summary: 'Plays a global mod WAV with no position, pan, or distance attenuation.',
+  usedBy: ['wa.sound.ambient'],
+  source: 'crates/lua-host/src/ambient.rs (sound.ambient)',
+  note: 'Client-local; safe in any callback. Loops by default and fades in over fade_ms.',
+  example: 'local h = wa.sound.ambient({ path = "sounds/rain.wav", volume = 0.6 })',
+  fields: [
+    { name: 'path', kind: 'string', type: 'pack WAV', required: true, description: 'Pack-relative WAV path.' },
+    { name: 'volume', kind: 'number', type: '0..1', description: 'Playback volume. Default 1.' },
+    { name: 'fade_ms', kind: 'int', type: '0..60000 ms', description: 'Fade-in time. Default 0.' },
+    { name: 'loop', kind: 'bool', description: 'Loop the sound. Default true.' },
+  ],
+};
+
+const DRAW_QUAD: TableDoc = {
+  tableDoc: true,
+  id: 'wa.draw.quad',
+  title: 'World quad',
+  summary: 'Draws a world-space GPU quad with a solid colour, per-corner colours, or a sprite.',
+  usedBy: ['wa.draw.quad'],
+  source: 'crates/lua-host/src/api.rs (draw_quad_fn)',
+  note: 'Inside wa.on.draw only. points is four { x, y } corners in order.',
+  example: 'wa.draw.quad({ points = { {x1, y1}, {x2, y2}, {x3, y3}, {x4, y4} }, sprite = "laser", blend = "add" })',
+  fields: [
+    { name: 'points', kind: 'table', type: '{ {x,y}, {x,y}, {x,y}, {x,y} }', required: true, description: 'Four corners in order.' },
+    { name: 'color', kind: 'int', type: '0xAARRGGBB', description: 'Flat fill colour.' },
+    { name: 'colors', kind: 'table', type: '{ c1, c2, c3, c4 }', description: 'Per-corner colours.' },
+    { name: 'sprite', kind: 'sprite', description: 'Texture to draw.' },
+    { name: 'frame', kind: 'int', description: 'Sprite frame.' },
+    { name: 'blend', kind: 'enum', values: [['alpha', 'alpha'], ['add', 'add']], description: 'Blend mode.' },
+    { name: 'depth', kind: 'int', description: 'Draw depth.' },
+    { name: 'uv', kind: 'table', type: '{ u0, v0, u1, v1 }', description: 'Texture coordinates.' },
+    { name: 'occluded_by', kind: 'table', type: '{ "terrain", "water" }', description: 'Layers that hide the quad.' },
+    { name: 'glow', kind: 'bool', description: 'Add a glow pass.' },
+    { name: 'over_labels', kind: 'bool', description: 'Draw over worm labels.' },
+    { name: 'visibility', kind: 'handle', type: 'worm', description: 'Only draw for this worm.' },
+  ],
+};
+
+const DRAW_RIBBON: TableDoc = {
+  tableDoc: true,
+  id: 'wa.draw.ribbon',
+  title: 'World ribbon',
+  summary: 'Draws a continuous textured ribbon with miter joints through a point list.',
+  usedBy: ['wa.draw.ribbon'],
+  source: 'crates/lua-host/src/api.rs (draw_ribbon_fn)',
+  note: 'Inside wa.on.draw only. Each point may carry per-point width, colour, and U coordinate.',
+  example: 'wa.draw.ribbon({ points = beam_points, sprite = "beam.png", blend = "add" })',
+  fields: [
+    { name: 'points', kind: 'table', type: '{ { x, y, width, color, u }, ... }', required: true, description: 'Ribbon centreline.' },
+    { name: 'sprite', kind: 'sprite', description: 'Texture to draw.' },
+    { name: 'frame', kind: 'int', description: 'Sprite frame.' },
+    { name: 'blend', kind: 'enum', values: [['alpha', 'alpha'], ['add', 'add']], description: 'Blend mode.' },
+    { name: 'depth', kind: 'int', description: 'Draw depth.' },
+    { name: 'visibility', kind: 'handle', type: 'worm', description: 'Only draw for this worm.' },
+  ],
+};
+
+const HUD_SPRITE: TableDoc = {
+  tableDoc: true,
+  id: 'wa.hud.sprite',
+  title: 'HUD sprite',
+  summary: 'Draws a GPU sprite frame at 1:1 on screen, optionally clipped to part of the frame.',
+  usedBy: ['wa.hud.sprite'],
+  source: 'crates/lua-host/src/hud_draw.rs (sprite)',
+  note: 'Inside wa.on.hud only. Positions are screen pixels; part clips from the frame top-left.',
+  example: 'wa.hud.sprite({ sprite = "sprites/icon", x = 8, y = 8 })',
+  fields: [
+    { name: 'sprite', kind: 'sprite', required: true, description: 'Sprite to draw.' },
+    { name: 'frame', kind: 'int', description: 'Sprite frame. Default 0.' },
+    { name: 'x', kind: 'number', type: 'screen px', description: 'Top-left X.' },
+    { name: 'y', kind: 'number', type: 'screen px', description: 'Top-left Y.' },
+    { name: 'part', kind: 'table', type: '{ x, y, w, h }', description: 'Sub-rectangle of the frame.' },
+    { name: 'color', kind: 'int', type: '0xFFFFFFFF', description: 'Tint.' },
+  ],
+};
+
+const HUD_RECT: TableDoc = {
+  tableDoc: true,
+  id: 'wa.hud.rect',
+  title: 'HUD rectangle',
+  summary: 'Draws a filled screen-space rectangle.',
+  usedBy: ['wa.hud.rect'],
+  source: 'crates/lua-host/src/hud_draw.rs (rect)',
+  note: 'Inside wa.on.hud only. Positions and size are screen pixels.',
+  example: 'wa.hud.rect({ x = 0, y = 0, w = 120, h = 24, color = 0x80000000 })',
+  fields: [
+    { name: 'x', kind: 'number', type: 'screen px', description: 'Left edge.' },
+    { name: 'y', kind: 'number', type: 'screen px', description: 'Top edge.' },
+    { name: 'w', kind: 'number', type: 'screen px', description: 'Width.' },
+    { name: 'h', kind: 'number', type: 'screen px', description: 'Height.' },
+    { name: 'color', kind: 'int', type: '0xAARRGGBB', description: 'Fill colour. Default opaque white.' },
+  ],
+};
+
+const HUD_TEXT: TableDoc = {
+  tableDoc: true,
+  id: 'wa.hud.text',
+  title: 'HUD text',
+  summary: 'Draws screen-space text in a WA font with a named colour and alignment.',
+  usedBy: ['wa.hud.text'],
+  source: 'crates/lua-host/src/hud_draw.rs (text)',
+  note: 'Inside wa.on.hud only. Text is capped at 255 bytes; a newline starts a new line.',
+  example: 'wa.hud.text({ text = "Turn 3", x = 8, y = 8, font = "medium" })',
+  fields: [
+    { name: 'text', kind: 'string', type: 'max 255 bytes', required: true, description: 'Text to draw.' },
+    { name: 'x', kind: 'number', type: 'screen px', description: 'Anchor X, interpreted per align.' },
+    { name: 'y', kind: 'number', type: 'screen px', description: 'Top edge.' },
+    { name: 'font', kind: 'enum', values: [['small', 'small'], ['standard', 'standard'], ['medium', 'medium']], description: 'HUD font. Default "standard".' },
+    { name: 'color', kind: 'enum', values: [['white', 'white'], ['grey', 'grey'], ['red', 'red'], ['blue', 'blue'], ['green', 'green'], ['yellow', 'yellow'], ['purple', 'purple'], ['cyan', 'cyan']], description: 'Text colour. Default "white".' },
+    { name: 'align', kind: 'enum', values: [['left', 'left'], ['center', 'center'], ['right', 'right']], description: 'Horizontal alignment. Default "left".' },
+  ],
+};
+
+const FIRE_SPAWN: TableDoc = {
+  tableDoc: true,
+  id: 'wa.fire.spawn',
+  title: 'Fire spawn',
+  summary: 'Spawns stock fire entities such as Petrol Bomb flames at a point.',
+  usedBy: ['wa.fire.spawn'],
+  source: 'crates/lua-host/src/api.rs (fire_args)',
+  note: 'Simulation callbacks only. Omitted fields use WA defaults.',
+  example: 'wa.fire.spawn({ owner = worm, x = target.x, y = target.y, damage = 20 })',
+  fields: [
+    { name: 'owner', kind: 'any', type: 'worm | actor', required: true, description: 'Fire owner.' },
+    { name: 'x', kind: 'number', type: 'px', required: true, description: 'Spawn X.' },
+    { name: 'y', kind: 'number', type: 'px', required: true, description: 'Spawn Y.' },
+    { name: 'vx', kind: 'number', type: 'px/frame', description: 'Initial velocity X.' },
+    { name: 'vy', kind: 'number', type: 'px/frame', description: 'Initial velocity Y.' },
+    { name: 'count', kind: 'int', description: 'Number of flames.' },
+    { name: 'duration', kind: 'int', type: 'ms', description: 'Flame lifetime.' },
+    { name: 'up_power', kind: 'int', description: 'Native upward force.' },
+    { name: 'damage', kind: 'int', description: 'Damage per flame.' },
+    { name: 'damage_scale', kind: 'number', description: 'Damage multiplier.' },
+    { name: 'knock_scale', kind: 'number', description: 'Knockback multiplier.' },
+    { name: 'tint', kind: 'int', type: '0xRRGGBB', description: 'Flame tint.' },
+  ],
+};
+
+const FIRE_REPEL: TableDoc = {
+  tableDoc: true,
+  id: 'wa.fire.repel',
+  title: 'Fire repel',
+  summary: 'Pushes active WA flames within a circle using the native flame blast response.',
+  usedBy: ['wa.fire.repel'],
+  source: 'crates/lua-host/src/api.rs (fire.repel)',
+  note: 'Simulation callbacks only. No blast, sound, crate, or terrain damage is created.',
+  example: 'local moved = wa.fire.repel({ x = x, y = y, radius = 80, power = 40 })',
+  fields: [
+    { name: 'x', kind: 'number', type: 'px', required: true, description: 'Circle centre X.' },
+    { name: 'y', kind: 'number', type: 'px', required: true, description: 'Circle centre Y.' },
+    { name: 'radius', kind: 'number', type: '1..8192 px', required: true, description: 'Repel radius.' },
+    { name: 'power', kind: 'number', type: '0..1000', required: true, description: 'Repel strength.' },
+  ],
+};
+
+const INVENTORY_CREATE: TableDoc = {
+  tableDoc: true,
+  id: 'wa.inventory.create',
+  title: 'Inventory store',
+  summary: 'Creates a mod-scoped virtual inventory store keyed by worm ID.',
+  usedBy: ['wa.inventory.create'],
+  source: 'crates/lua-host/src/api.rs (inventory.create)',
+  note: 'Setup or simulation callbacks. The store can hold classes, drafting pools, and Highlander rules.',
+  example: 'local inv = wa.inventory.create({ id = "loot", slots = { "stock.bazooka", "stock.grenade" } })',
+  fields: [
+    { name: 'id', kind: 'string', required: true, description: 'Store ID, unique within the mod.' },
+    { name: 'slots', kind: 'table', type: '{ "weapon id", ... }', description: 'Weapon ids the store can hold, such as `stock.grenade` or `px.javelin`. Each one must be a list entry of its own; duplicates are refused.' },
+  ],
+};
+
+const WORM_SPAWN: TableDoc = {
+  tableDoc: true,
+  id: 'wa.worms.spawn',
+  title: 'Worm spawn',
+  summary: 'Spawns a worm on a team, reusing a dead worm slot first.',
+  usedBy: ['wa.worms.spawn'],
+  source: 'crates/lua-host/src/api.rs (spawn_worm) + crates/engine/src/world.rs `spawn_worm()`',
+  note: 'Simulation callbacks only. Takes the team\'s first free worm place, preferring one whose worm died. A team with every place taken refuses the spawn.',
+  example: 'wa.worms.spawn({ team = worm.team, x = x, y = y, name = "Reinforcement", health = 200 })',
+  fields: [
+    { name: 'team', kind: 'int', type: '1..6', required: true, description: 'Team to join, usually `worm.team`.' },
+    { name: 'x', kind: 'number', type: 'px', required: true, description: 'Spawn X.' },
+    { name: 'y', kind: 'number', type: 'px', required: true, description: 'Spawn Y.' },
+    { name: 'name', kind: 'string', type: 'max 31 bytes', description: 'Worm name. Default `"Worm"`.' },
+    { name: 'health', kind: 'int', type: '1..1000', description: 'Starting health. Default 100.' },
+  ],
+};
+
+const ARROW_SPAWN: TableDoc = {
+  tableDoc: true,
+  id: 'wa.arrows.spawn',
+  title: 'Arrow spawn',
+  summary: 'Spawns a stock arrow, or returns nil if the pool is full or the point is inside terrain.',
+  usedBy: ['wa.arrows.spawn'],
+  source: 'crates/lua-host/src/api.rs (spawn_arrow, arrow_args)',
+  note: 'Simulation callbacks only. Speeds are px/frame.',
+  example: 'local arrow = wa.arrows.spawn({ owner = worm, x = worm.x, y = worm.y, vx = 4, vy = -3 })',
+  fields: [
+    { name: 'owner', kind: 'any', type: 'worm | actor', required: true, description: 'Arrow owner.' },
+    { name: 'x', kind: 'number', type: 'px', required: true, description: 'Spawn X.' },
+    { name: 'y', kind: 'number', type: 'px', required: true, description: 'Spawn Y.' },
+    { name: 'vx', kind: 'number', type: 'px/frame', description: 'Initial velocity X.' },
+    { name: 'vy', kind: 'number', type: 'px/frame', description: 'Initial velocity Y.' },
+    { name: 'damage', kind: 'int', description: 'Impact damage. Default 10.' },
+    { name: 'gravity_pct', kind: 'int', type: 'percent', description: 'Gravity applied. Default 100.' },
+  ],
+};
+
+const PANEL_LAYOUT_MOVE: TableDoc = {
+  tableDoc: true,
+  id: 'wa.panel.set_layout',
+  title: 'Panel layout moves',
+  summary: 'Moves placed weapons on the weapon panel, keyed by weapon ID.',
+  usedBy: ['wa.panel.set_layout'],
+  source: 'crates/lua-host/src/spawn.rs (wa.panel.set_layout)',
+  note: 'Simulation callbacks only. F-keys and clicks update immediately.',
+  example: 'wa.panel.set_layout({ ["px.javelin"] = { row = "F3", column = 3 } })',
+  fields: [
+    { name: '["<weapon id>"]', kind: 'table', type: '{ row, column }', description: 'New row (F1..F12 or "utility") and 1-based column.' },
+  ],
+};
+
+const WEAPON_SELECTABLE: TableDoc = {
+  tableDoc: true,
+  id: 'wa.weapons.set_selectable',
+  title: 'Weapon selectability',
+  summary: 'Enables or disables selecting a placed weapon for one team.',
+  usedBy: ['wa.weapons.set_selectable'],
+  source: 'crates/lua-host/src/api.rs (weapons.set_selectable)',
+  note: 'Simulation callbacks only. Disabled weapons are greyed out on the panel.',
+  example: 'wa.weapons.set_selectable({ weapon = "px.javelin", team = 2, selectable = false })',
+  fields: [
+    { name: 'weapon', kind: 'string', type: 'weapon id', required: true, description: 'Placed weapon.' },
+    { name: 'team', kind: 'int', type: '1..6', required: true, description: 'Team the rule applies to.' },
+    { name: 'selectable', kind: 'bool', required: true, description: 'Whether the team may select it.' },
+  ],
+};
+
+const DRAW_TRAIL: TableDoc = {
+  tableDoc: true,
+  id: 'wa.draw.trail',
+  title: 'Persistent trail',
+  summary: 'Creates a ribbon drawn every frame and fed points from any callback.',
+  usedBy: ['wa.draw.trail'],
+  source: 'crates/lua-host/src/trail.rs',
+  note: 'Create once in setup or simulation; push points from any callback. Point i of n is oldest first.',
+  example: 'local t = wa.draw.trail({ sprite = "spark", width = 8 })',
+  fields: [
+    { name: 'sprite', kind: 'sprite', required: true, description: 'Trail texture.' },
+    { name: 'frame', kind: 'int', description: 'Sprite frame.' },
+    { name: 'width', kind: 'number', type: 'px', description: 'Ribbon width.' },
+    { name: 'glow', kind: 'bool', description: 'Add a glow pass.' },
+    { name: 'glow_width', kind: 'number', type: 'px', description: 'Glow width.' },
+    { name: 'color', kind: 'int', type: '0xAARRGGBB', description: 'Trail tint.' },
+    { name: 'max', kind: 'int', description: 'Maximum retained points. Default 12.' },
+    { name: 'shed', kind: 'int', description: 'Points dropped per frame. Default 2.' },
+    { name: 'floor', kind: 'number', description: 'Minimum point width. Default 0.1.' },
+    { name: 'blend', kind: 'enum', values: [['alpha', 'alpha'], ['add', 'add']], description: 'Blend mode.' },
+    { name: 'depth', kind: 'int', description: 'Draw depth.' },
+    { name: 'visibility', kind: 'handle', type: 'worm', description: 'Only draw for this worm.' },
+  ],
+};
+
+const VIEW_RIPPLE: TableDoc = {
+  tableDoc: true,
+  id: 'wa.view.ripple',
+  title: 'Screen ripple',
+  summary: 'Starts a world-space screen ripple affecting terrain, water, worms, objects, actors, and names.',
+  usedBy: ['wa.view.ripple'],
+  source: 'crates/lua-host/src/view.rs',
+  note: 'Client-local visual; safe in any callback. Position and wavelength are px.',
+  example: 'local r = wa.view.ripple({ x = 100, y = 200, amplitude = 8 })',
+  fields: [
+    { name: 'x', kind: 'number', type: 'px', required: true, description: 'Ripple centre X.' },
+    { name: 'y', kind: 'number', type: 'px', required: true, description: 'Ripple centre Y.' },
+    { name: 'amplitude', kind: 'number', type: '0..64 px', description: 'Wave amplitude. Default 6.' },
+    { name: 'wavelength', kind: 'number', type: '8..4096 px', description: 'Wave length. Default 48.' },
+    { name: 'speed', kind: 'number', type: 'px/s', description: 'Expansion speed. Default 200.' },
+    { name: 'duration_ms', kind: 'int', type: 'ms', description: 'Ripple lifetime. Default 600.' },
+    { name: 'falloff', kind: 'number', type: 'px', description: 'Distance over which the wave fades. Defaults to wavelength.' },
+  ],
+};
+
+const SOUND_LOOP_OPTS: TableDoc = {
+  tableDoc: true,
+  id: 'wa.sound.loop',
+  title: 'Looping sound',
+  summary: 'Third argument of `wa.sound.loop`: the volume, pitch and fade a loop starts with.',
+  usedBy: ['wa.sound.loop'],
+  source: 'crates/lua-host/src/ambient.rs (sound.loop)',
+  note: 'All three optional. `LoopHandle:set` takes the same `volume`, `pitch` and `fade_ms` keys to change them mid-loop.',
+  example: 'local hum = wa.sound.loop(worm, "sounds/hum.wav", { volume = 0.8, pitch = 1.25, fade_ms = 500 })',
+  fields: [
+    { name: 'volume', kind: 'number', type: '0..1', description: 'Starting volume. Default 1.' },
+    { name: 'pitch', kind: 'number', type: '0.25..4', description: 'Starting playback rate. 1 is the WAV\'s own pitch.' },
+    { name: 'fade_ms', kind: 'int', type: '0..60000 ms', description: 'Time to fade in from silence. Default 0.' },
+  ],
+};
+
+const CAMERA_LOOK_OPTS: TableDoc = {
+  tableDoc: true,
+  id: 'wa.camera.look',
+  title: 'Camera look',
+  summary: 'Third argument of `wa.camera.look`: which request wins and what it follows.',
+  usedBy: ['wa.camera.look'],
+  source: 'crates/lua-host/src/view.rs (camera.look)',
+  note: 'Safe in any callback; each peer runs its own camera. A higher `priority` wins over a lower one in the same frame.',
+  example: 'wa.camera.look(target.x, target.y, { priority = 2, owner = worm })',
+  fields: [
+    { name: 'priority', kind: 'int', type: '0..13', description: 'Which request wins when several arrive in one frame. Default 0.' },
+    { name: 'fixed', kind: 'bool', description: 'Hold the camera still at this point instead of following it.' },
+    { name: 'owner', kind: 'handle', type: 'worm, actor or object', description: 'What the request belongs to, so a follow rule can tell whose view it is.' },
+  ],
+};
+
+const PERF_ENABLE_OPTS: TableDoc = {
+  tableDoc: true,
+  id: 'wa.perf.enable',
+  title: 'Profiler reports',
+  summary: 'Optional argument of `wa.perf.enable`: which reports to write and how often.',
+  usedBy: ['wa.perf.enable'],
+  source: 'crates/lua-host/src/api.rs (wa.perf.enable)',
+  note: 'Diagnostics builds only. A key left out keeps the default listed here.',
+  example: 'wa.perf.enable({ profile = true, spikes = true, every = 5 })',
+  fields: [
+    { name: 'profile', kind: 'bool', description: 'Write a per-frame timing profile.' },
+    { name: 'packs', kind: 'bool', description: 'Break the time down by mod.' },
+    { name: 'spikes', kind: 'bool', description: 'Report frames that ran long.' },
+    { name: 'natives', kind: 'bool', description: 'Report time inside native calls.' },
+    { name: 'every', kind: 'int', type: '1..60 s', description: 'Seconds between reports.' },
+  ],
+};
+
+const HUD_MESSAGE_TOP_OPTS: TableDoc = {
+  tableDoc: true,
+  id: 'wa.hud.message_top',
+  title: 'Top message audience',
+  summary: 'Second argument of `wa.hud.message_top`: who sees the message.',
+  usedBy: ['wa.hud.message_top'],
+  source: 'crates/lua-host/src/api.rs (hud_message_target)',
+  note: 'Left out, every peer sees the message.',
+  example: 'wa.hud.message_top("WormBench", { to = "coalition", alliance = 1 })',
+  fields: [
+    { name: 'to', kind: 'enum', type: '"all" | "active" | "coalition"', values: [['all', 'all'], ['active', 'active'], ['coalition', 'coalition']], description: 'Everyone, the team on the turn, or one alliance.' },
+    { name: 'alliance', kind: 'int', description: 'Which alliance, with `to = "coalition"`.' },
+  ],
+};
+
 /** Every documented table shape, in the order the tree shows them. */
 export const TABLE_DOCS: TableDoc[] = [
   LAUNCH,
@@ -794,6 +1605,47 @@ export const TABLE_DOCS: TableDoc[] = [
   HUD_WINDOW,
   FIRE_BULLET,
   ASSETS_LOAD,
+  WORLD_SWEEP,
+  WORLD_BLAST,
+  MAGNETISM_FIELD,
+  CRATE_SPAWN,
+  CRATE_ODDS,
+  CRATE_SHARES,
+  CRATE_DROP,
+  HUD_TRAY,
+  HUD_UTILITIES,
+  SOUND_PLAY,
+  WEAPONS_FIRE,
+  DRAW_TILES,
+  DRAW_FLAKES,
+  DRAW_PUFFS,
+  LAND_CUT,
+  LAND_STAMP,
+  MINE_SPAWN,
+  OIL_SPAWN,
+  CURSOR_SPAWN,
+  WEAPON_RETARGET,
+  WEAPON_CLICK,
+  WEAPON_NOTIFY_GRANT,
+  SOUND_AMBIENT,
+  DRAW_QUAD,
+  DRAW_RIBBON,
+  HUD_SPRITE,
+  HUD_RECT,
+  HUD_TEXT,
+  FIRE_SPAWN,
+  FIRE_REPEL,
+  INVENTORY_CREATE,
+  WORM_SPAWN,
+  ARROW_SPAWN,
+  PANEL_LAYOUT_MOVE,
+  WEAPON_SELECTABLE,
+  DRAW_TRAIL,
+  VIEW_RIPPLE,
+  SOUND_LOOP_OPTS,
+  CAMERA_LOOK_OPTS,
+  PERF_ENABLE_OPTS,
+  HUD_MESSAGE_TOP_OPTS,
 ];
 
 const BY_ID = new Map(TABLE_DOCS.map((d) => [d.id, d]));

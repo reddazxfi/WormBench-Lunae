@@ -22,6 +22,11 @@ import {
   VariableDef,
 } from '../types/wormbench';
 import { fieldPaths, type TableDoc } from '../data/tableDocs';
+import {
+  groupFunctionsBySection,
+  resolveRunContextInfo,
+  RUN_CONTEXT_META,
+} from '../data/apiContexts';
 import { WorkspaceTree } from './WorkspaceTree';
 import type { WorkspaceModel } from '../services/workspaceTree';
 import type { AppSurfaces } from '../services/appTheme';
@@ -116,8 +121,10 @@ export const UpperCornerTree: React.FC<UpperCornerTreeProps> = ({
       (e.values && e.values.some((v) => v.name.toLowerCase().includes(searchTerm.toLowerCase())))
   );
   const filteredFuncs = safeFuncs.filter((f) =>
-    f.name.toLowerCase().includes(searchTerm.toLowerCase())
+    f.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    f.description.toLowerCase().includes(searchTerm.toLowerCase())
   );
+  const groupedFuncs = groupFunctionsBySection(filteredFuncs);
   const filteredClasses = safeClasses.filter(
     (c) =>
       c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -465,27 +472,81 @@ export const UpperCornerTree: React.FC<UpperCornerTreeProps> = ({
 
           {isNodeOpen('functions') && (
             <div
-              className={`pl-4 ml-1.5 border-l space-y-0.5 mt-0.5 ${
+              className={`pl-4 ml-1.5 border-l space-y-1 mt-0.5 ${
                 isLight ? 'border-slate-200' : 'border-[#262c35]'
               }`}
             >
-              {filteredFuncs.map((f, idx) => (
-                <div
-                  key={`func_${f.name}_${idx}`}
-                  onClick={() => onSelectItem('func', f)}
-                  className={`flex items-center justify-between py-0.5 px-1.5 rounded cursor-pointer transition-colors ${
-                    selectedItem?.name === f.name
-                      ? isLight
-                        ? 'bg-emerald-100 text-emerald-800 font-semibold'
-                        : 'bg-[#29323f] text-emerald-300 font-semibold'
-                      : isLight
-                      ? 'text-slate-700 hover:bg-slate-200'
-                      : 'text-[#a2b3c7] hover:bg-[#232933]'
-                  }`}
-                >
-                  <span className="truncate">{f.name}()</span>
-                </div>
-              ))}
+              {groupedFuncs.map(({ section, functions: secFuncs }) => {
+                const isSecOpen = isSubNodeOpen(`func_sec_${section.id}`);
+                return (
+                  <div key={`func_sec_${section.id}`} className="space-y-0.5">
+                    <div
+                      onClick={() => toggleSubNode(`func_sec_${section.id}`)}
+                      title={section.description}
+                      className={`flex items-center justify-between py-0.5 px-1.5 rounded cursor-pointer transition-colors ${
+                        isLight
+                          ? 'text-slate-800 hover:bg-slate-200'
+                          : 'text-[#bcc8d8] hover:bg-[#232933]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1 truncate">
+                        {isSecOpen ? (
+                          <ChevronDown className="w-3 h-3 text-[#67778b]" />
+                        ) : (
+                          <ChevronRight className="w-3 h-3 text-[#67778b]" />
+                        )}
+                        <span
+                          className={`truncate font-semibold ${
+                            isLight ? 'text-emerald-800' : 'text-emerald-300/90'
+                          }`}
+                        >
+                          {section.title}
+                        </span>
+                      </div>
+                      <span className={`text-[10px] ${isLight ? 'text-slate-500' : 'text-[#556475]'}`}>
+                        {secFuncs.length}
+                      </span>
+                    </div>
+
+                    {isSecOpen && (
+                      <div
+                        className={`pl-4 ml-1 border-l space-y-0.5 ${
+                          isLight ? 'border-slate-200' : 'border-[#2d3440]'
+                        }`}
+                      >
+                        {secFuncs.map((f, idx) => {
+                          const ctxInfo = resolveRunContextInfo(f.name, f.runContext, f.runContextNote);
+                          const primaryMeta = RUN_CONTEXT_META[ctxInfo.contexts[0]];
+                          return (
+                            <div
+                              key={`func_${f.name}_${idx}`}
+                              onClick={() => onSelectItem('func', f)}
+                              className={`flex items-center justify-between gap-1 py-0.5 px-1.5 rounded cursor-pointer transition-colors ${
+                                selectedItem?.name === f.name
+                                  ? isLight
+                                    ? 'bg-emerald-100 text-emerald-800 font-semibold'
+                                    : 'bg-[#29323f] text-emerald-300 font-semibold'
+                                  : isLight
+                                  ? 'text-slate-700 hover:bg-slate-200'
+                                  : 'text-[#a2b3c7] hover:bg-[#232933]'
+                              }`}
+                            >
+                              <span className="truncate">{f.name}()</span>
+                              <span
+                                className={`text-[9px] px-1 rounded border shrink-0 ${
+                                  isLight ? primaryMeta.lightBadge : primaryMeta.darkBadge
+                                }`}
+                              >
+                                {primaryMeta.shortLabel}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

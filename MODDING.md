@@ -188,6 +188,50 @@ label = "Mode"
 
 If you do not need settings, omit the `[[components.options]]` blocks.
 
+### Declaring keys the player can rebind
+
+If your pack reads input, declare each key it reads as an **action** instead of
+naming a physical key in Lua. The player then binds their own key, on the
+loader's Keybinds page, and your code keeps working when they do.
+
+```toml
+[[components.keys]]
+key = "dash"
+label = "Dash"
+description = "Boost the turn's worm forward."
+default = "shift"
+```
+
+| Field | Meaning |
+|---|---|---|
+| `key` | The name your Lua uses. Lowercase letters, digits and `_`; unique in the component. |
+| `label` | Shown on the Keybinds page. Required. |
+| `description` | Optional help text. |
+| `default` | The key before the player changes it. A name (`"shift"`, `"f6"`, `"space"`), `"0x4B"`, `"#75"`, or an integer `0..255`. |
+
+The engine reads it in `install` with `ctx.key("dash")` (held now) and
+`ctx.key_now("dash")` (went down this frame), and `ctx.key_label("dash")` gives
+this machine's key name as text for a HUD sign. An undeclared name is an error,
+not `false`.
+
+The player's binding lives in `WormBench/wormbench.toml`, never in a profile and
+never in the match: the action travels the lockstep, the physical key does not,
+so two players with different bindings still play the same match. A match may
+declare 256 actions across its components.
+
+A few keys are refused because WA or Windows needs them: Escape, Print Screen,
+the Windows keys, Sleep, and the left and right mouse buttons. `default` stops
+the whole `mod.toml` from loading, so pick another key.
+
+A DLL older than the action keys refuses a `mod.toml` that declares them, so
+your pack simply will not load there. Ship it once that release is out, or read
+raw keys with `wa.keys` (below) and accept the fixed key.
+
+Raw keys, when the key is genuinely the pack's own choice rather than the
+player's: `wa.keys.watch("f13")` while the pack loads, then
+`wa.keys.pressed("f13")` and `wa.keys.pressed_now("f13")` in a simulation
+callback. These are the same for every player, so rebinding is not possible.
+
 ---
 
 ## Step 3: Select it in a profile
@@ -447,6 +491,13 @@ from it.
 | `ctx.option(key)` | function | Read one component option. Errors if the key is not declared. |
 | `ctx.options` | table | All component options for this component. |
 | `ctx.weapon_options` | table | Feature only: per-weapon options, by weapon id. |
+| `ctx.key(name)` | function | Is one of this component's declared actions held? |
+| `ctx.key_now(name)` | function | Did it go down on this frame? |
+| `ctx.key_label(name)` | function | This machine's key name for it, as text. Presentation only. |
+
+The `ctx.key*` reads take the `key` of a `[[components.keys]]` entry you declared
+in `mod.toml`; an unknown name is an error. `ctx.key_label` differs per machine,
+so use it for HUD signs and never to decide anything the match depends on.
 
 For a feature, each entry in `ctx.placed` also has an `options` table. That is
 how a rule reads its own settings for each placed weapon.
@@ -562,6 +613,43 @@ the whole selection is valid before anything runs.
 
 ---
 
+## Reading a missile's state
+
+`wa.on.missile_frame(function(m) ... end)` runs for every missile each frame.
+Besides position and speed, `m` carries two read-only labels:
+
+| Field | Values |
+|---|---|
+| `m.action` | `"none"`, `"homing"`, `"standard"`, `"roam"`, `"dig"`, `"cluster"` |
+| `m.state` | The phase inside that action, or `nil` when it has none |
+
+`m.action` is the **missile's own** action. A cluster bit carries its own, not
+its parent weapon's: one cluster bomb's bits can be homing, digging and roaming
+at once. `m.state` is written for you and never by you, and it is `nil` for
+`"none"`, `"standard"` and `"cluster"`, which have no phases.
+
+Each action also sets its own fields, `nil` outside it:
+
+| Action | `m.state` | Also on `m` |
+|---|---|---|
+| `"homing"` | `"arming"`, `"locked"`, `"expired"` | `homing`, `homing_kind` (`"lock"`/`"pigeon"`), `homing_arm_ms`, `homing_time_ms`, `target_x`, `target_y` |
+| `"roam"` | `"walking"`, `"airborne"`, `"underwater"`, `"flying"`, `"swimming"`, `"falling"` | `underwater`, `roam_gas`, `roam_gas_delay_ms` |
+| `"dig"` | `"diving"`, `"digging"`, `"done"` | `dig_ticks`, `dig_sprite` |
+
+Two things bite people:
+
+- **`m.state` is not `worm.state`.** They share the words `"walking"` and
+  `"falling"` and mean different things. Read `m.action` first:
+  `if m.action == "roam" and m.state == "underwater" then ... end`.
+- **`m.sprite` is the flight sprite only.** WA draws the flying sheep, the
+  gassing skunk, a locked homing missile and a digging missile from its own
+  fields, so `m.sprite` will not match those frames. Test the state, not the art.
+
+`target_x`/`target_y` are a world point, not a worm: WA locks onto where the
+target was when the missile was fired.
+
+---
+
 ## Weapon or feature?
 
 | | Weapon | Feature |
@@ -655,6 +743,14 @@ ids or `ipairs` where order matters.
 | Works in the editor, fails in the loader | The editor only checked Lua syntax. | Validate the manifest, defaults and options against the loader's error. |
 | Works alone, desyncs in multiplayer | `math.random`, unordered `pairs()`, or peer-specific state. | Use `wa.random`, stable order, and the same profile on every peer. |
 | `ctx.option` returns the wrong value | Another profile is selected, or the key/id is wrong. | Check the active profile and the `[options."id"]` table. |
+| `wa.keys.watch: only while a pack installs` | You called `watch` inside a frame or turn callback. | Call it in `install(ctx)` or in a module's own chunk, once. |
+| `wa.keys.pressed` says false, and `wkLua.log` has a `not watched` warning | The key was never declared, or was declared after the watch set locked. | Add it to the `wa.keys.watch` call at load time. |
+| A watched key never reports held on one machine | `wkRemapKeys.dll` with a `RemapKeys.ini` claims that physical key there. | Read a declared action (`ctx.key`) instead, or pick another key. |
+| `no such action` / an error from `ctx.key` | The name is not declared in `[[components.keys]]`, or it belongs to another component. | Declare it in this component's `mod.toml` and use that exact `key`. |
+| The whole `mod.toml` is refused after adding `[[components.keys]]` | A reserved `default` (Escape, Print Screen, the Windows keys, Sleep, the mouse buttons), or a DLL from before action keys. | Pick another `default`; ship once the release reads action keys. |
+| A missile check never fires, or `m.state` is nil | You compared `m.state` without checking `m.action` first, or the action has no phases (`"none"`, `"standard"`, `"cluster"`). | Test `m.action` first, e.g. `m.action == "homing" and m.homing`. |
+| `m.target_x` or `m.dig_ticks` is nil | Those fields only exist during their own action. | Gate them on `m.action`; every field outside its action is nil. |
+| A pack detects a flying sheep or gassing skunk by `m.sprite` | WA draws behaviour art from its own fields, not the flight sprite. | Read `m.action` and `m.state` instead. |
 
 ---
 
@@ -664,6 +760,7 @@ ids or `ipairs` where order matters.
 Bundle identity .............. mod.toml
 What exists .................. [[components]]
 Player-facing knobs .......... [[components.options]]
+Keys the player can rebind ... [[components.keys]]
 What is selected ............. profiles/*.toml
 Weapon placement ............. [weapons]
 Feature selection ............ features = [...]
@@ -676,6 +773,8 @@ Read all options ............. ctx.options
 Read weapon data ............. ctx.data
 Read weapon position ......... ctx.position.row / ctx.position.column
 Check a component ............ ctx.selected("other.id")
+Read a declared action ....... ctx.key("dash") / ctx.key_now("dash")
+Show the player's key ........ ctx.key_label("dash")
 List placed weapons .......... ctx.placed (slot order) / ctx.weapons (by id)
 Log .......................... wa.log(...)
 ```

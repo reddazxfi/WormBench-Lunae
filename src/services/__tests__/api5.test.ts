@@ -102,6 +102,13 @@ describe('1.0 verb review: the new surface is real', () => {
     'local function f(object) return object.is_bit end',
     'local function f(worm)\n  worm.herd = 5\n  return worm.herd, worm.poisoned\nend',
     'local function f(worm)\n  wa.on.draw(function()\n    wa.draw.quad({ points = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } }, sprite = "wbrth1", depth = wa.depth.FRONT, over_labels = true })\n  end)\nend',
+    // Post-1.0 DLLs: KeySync, the full keyboard through the lockstep.
+    'wa.keys.watch({ "e", "f13", "lshift", "numpad5", 0x45 })',
+    'wa.keys.watch("semicolon")\nwa.keys.watch(0x04)',
+    'wa.keys.watch({ "#36", "0x37", "scrolllock" })',
+    'wa.on.frame(function()\n  local held = wa.keys.pressed("e")\n  if wa.keys.pressed_now(0x45) then\n    wa.log("edge " .. tostring(held))\n  end\nend)',
+    // Action keys: declared in mod.toml, read through the install parameter.
+    'return {\n  install = function(ctx)\n    wa.log("dash is " .. ctx.key_label("dash"))\n    if ctx.key("dash") then wa.log("held") end\n    if ctx.key_now("dash") then wa.log("edge") end\n  end,\n}',
   ];
 
   it.each(silent)('%s is real 1.0 API and produces no finding', (src) => {

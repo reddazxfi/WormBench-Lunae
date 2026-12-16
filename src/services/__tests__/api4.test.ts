@@ -151,7 +151,7 @@ describe('0.9.11 HUD windows and Invisibility', () => {
     'local window = wa.hud.window({ text = "Turn 3", x = 10, y = 10 })\nwindow:set({ text = "Turn 4" })\nwindow:close()',
     'local function f(worm) worm.invisibility = true end',
     'local function f(worm) return worm.state == "dying" end',
-    'wa.weapons.replace({ copy_from = "bazooka", ends_invisibility = false })',
+    'wa.weapons.replace({ copy_from = "stock.bazooka", ends_invisibility = false })',
   ];
 
   it.each(silent)('%s is real 0.9.11 API and produces no finding', (src) => {
@@ -544,10 +544,10 @@ describe('spec keys (API 4)', () => {
   it('checks the brace call form too', () => {
     // `wa.weapons.replace{ ... }` is the idiomatic shape; it must not escape the
     // check just because there is no `(`.
-    const src = 'wa.weapons.replace{ copy_fromm = "bazooka" }';
+    const src = 'wa.weapons.replace{ copy_fromm = "stock.bazooka" }';
     const d = parseAndValidate(src).diagnostics.find((x) => x.rule === 'spec-key-typo');
     expect(d?.message).toContain('copy_from');
-    expect(rulesOf('wa.weapons.replace{ copy_from = "bazooka" }')).toEqual([]);
+    expect(rulesOf('wa.weapons.replace{ copy_from = "stock.bazooka" }')).toEqual([]);
   });
 });
 

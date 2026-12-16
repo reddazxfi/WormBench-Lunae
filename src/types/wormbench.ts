@@ -42,6 +42,8 @@ export interface ParameterDef {
   defaultValue?: string | number | boolean;
 }
 
+export type RunContext = 'setup' | 'simulation' | 'draw' | 'hud' | 'any' | 'local';
+
 export interface ClassMemberDef {
   name: string;
   kind: 'method' | 'variable' | 'property' | 'constant';
@@ -51,6 +53,8 @@ export interface ClassMemberDef {
   example?: string;
   deprecated?: boolean;
   isCustom?: boolean;
+  runContext?: RunContext | RunContext[];
+  runContextNote?: string;
 }
 
 export type MemberDef = ClassMemberDef;
@@ -62,6 +66,8 @@ export interface ClassDef {
   syntaxExample?: string;
   members: ClassMemberDef[];
   isCustom?: boolean;
+  runContext?: RunContext | RunContext[];
+  runContextNote?: string;
 }
 
 export interface EnumDef {
@@ -79,6 +85,8 @@ export interface FunctionDef {
   example?: string;
   scope?: 'global' | 'module' | 'hook';
   isCustom?: boolean;
+  runContext?: RunContext | RunContext[];
+  runContextNote?: string;
 }
 
 export interface VariableDef {
@@ -88,6 +96,8 @@ export interface VariableDef {
   scope?: 'global' | 'module' | 'worm' | 'actor' | 'custom';
   example?: string;
   isCustom?: boolean;
+  runContext?: RunContext | RunContext[];
+  runContextNote?: string;
 }
 
 export interface CustomVerb {

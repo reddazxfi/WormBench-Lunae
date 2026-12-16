@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Layers,
   LayoutGrid,
+  BookOpen,
 } from 'lucide-react';
 import { ModFolderInfo } from '../types/wormbench';
 import type { AppSurfaces } from '../services/appTheme';
@@ -210,6 +211,22 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               <span>Mods</span>
             </button>
           )}
+
+          {/* API Docs HTML Reference */}
+          <a
+            href="./docs.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open full HTML API documentation in a new tab"
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded font-medium border transition-colors shadow-xs ${
+              isLight
+                ? 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300'
+                : 'bg-[#20252e] hover:bg-[#2a313d] text-[#c9d7e6] border-[#2e3745]'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5 text-sky-500" />
+            <span>API Docs</span>
+          </a>
 
           {/* Config / Settings Button */}
           <button

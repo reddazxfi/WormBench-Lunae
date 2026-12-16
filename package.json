@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "tsx server.ts",
-    "build": "vite build",
+    "build": "tsx scripts/genDocsHtml.ts && vite build",
+    "gen:docs": "tsx scripts/genDocsHtml.ts",
     "tauri": "tauri",
     "preview": "vite preview",
     "clean": "node -e \"for (const d of ['dist','dist_exe']) require('fs').rmSync(d,{recursive:true,force:true})\"",

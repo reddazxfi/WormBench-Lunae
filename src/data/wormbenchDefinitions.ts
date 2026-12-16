@@ -22,6 +22,46 @@ export const BUILTIN_VARIABLES: VariableDef[] = [
     example: 'wa.actors.spawn({ sprite = "sprites/blade.png" })',
   },
   {
+    name: 'wa.keys',
+    type: 'table',
+    description:
+      'Lockstep full-keyboard input. Declare the keys a pack needs with wa.keys.watch() while it installs, then read them for the active turn with wa.keys.pressed() and wa.keys.pressed_now(). This is neither this machine\'s keyboard (wa.hud.key) nor the stock key table (wa.world.keys()).',
+    scope: 'global',
+    example: 'wa.keys.watch({ "e", "f13", "mb4" })\nlocal held = wa.keys.pressed("e")',
+  },
+  {
+    name: 'ctx',
+    type: 'table',
+    description:
+      'The install parameter: one table per component, passed to install(ctx). Carries this component\'s declared action keys (ctx.key, ctx.key_now, ctx.key_label).',
+    scope: 'module',
+    example: 'return {\n  install = function(ctx)\n    wa.log(ctx.key_label("dash"))\n  end,\n}',
+  },
+  {
+    name: 'ctx.key',
+    type: 'bool',
+    description:
+      'Whether the active turn\'s player holds one of this component\'s declared actions. Declare the action in mod.toml ([[components.keys]] with key, label and default); each player binds their own physical key on the loader\'s Keybinds page, so a remap stays local and never desyncs. An undeclared name is an error.',
+    scope: 'module',
+    example: 'if ctx.key("dash") then ... end',
+  },
+  {
+    name: 'ctx.key_now',
+    type: 'bool',
+    description:
+      'True for one simulation frame when one of this component\'s declared actions goes down. Same declaration rules as ctx.key; an undeclared name is an error.',
+    scope: 'module',
+    example: 'if ctx.key_now("dash") then ... end',
+  },
+  {
+    name: 'ctx.key_label',
+    type: 'string',
+    description:
+      'This machine\'s key name for a declared action ("Dash", "F13", "0x4B"): the player\'s wormbench.toml [keys."<component>"] binding, else the declared default. For HUD text only; never branch simulation logic on it.',
+    scope: 'module',
+    example: 'wa.hud.text({ text = ctx.key_label("dash"), x = 8, y = 8 })',
+  },
+  {
     name: 'wa.cursor',
     type: 'table',
     description: 'Synchronized land-cursor actor spawning.',
@@ -40,14 +80,14 @@ export const BUILTIN_VARIABLES: VariableDef[] = [
     type: 'table',
     description: 'Weapon registration, slot overrides, runtime retargeting, and missile launches.',
     scope: 'global',
-    example: 'wa.weapons.replace({ weapon = "bazooka", name = "Heavy Bazooka" })',
+    example: 'wa.weapons.replace({ copy_from = "stock.bazooka", name = "Heavy Bazooka" })',
   },
   {
     name: 'wa.inventory',
     type: 'table',
     description: 'Per-worm virtual inventories and deal/transfer stores.',
     scope: 'global',
-    example: 'local store = wa.inventory.create({ id = "my_shop", slots = { "bazooka", "grenade" } })',
+    example: 'local store = wa.inventory.create({ id = "my_shop", slots = { "stock.bazooka", "stock.grenade" } })',
   },
   {
     name: 'wa.land',
@@ -59,7 +99,7 @@ export const BUILTIN_VARIABLES: VariableDef[] = [
   {
     name: 'wa.map',
     type: 'table',
-    description: 'The match map as its layer and WA land file give it: size, theme, placed objects, and the map deal.',
+    description: 'The match map: its size, theme, placed objects, layer set and land file, and the map deal.',
     scope: 'global',
     example: 'local info = wa.map.info()',
   },
@@ -192,21 +232,21 @@ export const BUILTIN_VARIABLES: VariableDef[] = [
   {
     name: 'wa.camera',
     type: 'table',
-    description: 'Automatic camera follow rules and per-frame look requests. Presentation only; the simulation never reads it.',
+    description: 'Automatic camera follow rules and per-frame look requests. Visual only: the simulation never reads them, so any callback may set one.',
     scope: 'global',
     example: 'wa.camera.follow("owned")',
   },
   {
     name: 'wa.music',
     type: 'table',
-    description: 'Soundtrack pitch and tempo controls. Presentation only; write-only.',
+    description: 'Soundtrack pitch and tempo controls. Write only.',
     scope: 'global',
     example: 'wa.music.set_pitch(0.5)',
   },
   {
     name: 'wa.view',
     type: 'table',
-    description: 'Per-machine screen effects: world-space ripples and disabling zoom. Presentation only.',
+    description: 'Per-machine screen effects: world-space ripples and disabling zoom. Set on each peer; the match runs the same.',
     scope: 'global',
     example: 'local r = wa.view.ripple({ x = 100, y = 200 })',
   },
@@ -400,6 +440,208 @@ export const BUILTIN_ENUMERATIONS: EnumDef[] = [
         : `WA 3.8.1 state 0x${s.id.toString(16).toUpperCase()} (unconfirmed; verify before relying on it).`,
     })),
   },
+  {
+    name: 'WormEntity.set_state',
+    description: 'The five states accepted by worm:set_state(). Reads of worm.state_label can return many more debug states.',
+    values: [
+      { name: 'standing', value: 'standing', description: 'Standing on ground.' },
+      { name: 'falling', value: 'falling', description: 'Falling, without ground contact.' },
+      { name: 'bungee', value: 'bungee', description: 'Hanging on the bungee.' },
+      { name: 'tumbling', value: 'tumbling', description: 'Tumbling after a hit or blast.' },
+      { name: 'teleporting', value: 'teleporting', description: 'Teleport in progress.' },
+    ],
+  },
+  {
+    name: 'wa.world.trace targets',
+    description: 'Names accepted by wa.world.trace and wa.world.collides in with, and by wa.world.trace in grab.',
+    values: [
+      { name: 'terrain', value: 'terrain', description: 'with target: solid land.' },
+      { name: 'worms', value: 'worms', description: 'with target: live worms.' },
+      { name: 'crates', value: 'crates', description: 'with target: supply crates.' },
+      { name: 'oil', value: 'oil', description: 'with target: oil drums.' },
+      { name: 'mines', value: 'mines', description: 'with target: mines.' },
+      { name: 'graves', value: 'graves', description: 'with target: gravestones.' },
+      { name: 'actors', value: 'actors', description: 'with target: Lua actors.' },
+      { name: 'missiles', value: 'missiles', description: 'with target: projectiles in flight.' },
+      { name: 'object', value: 'object', description: 'grab kind: actors plugged as objects.' },
+      { name: 'worm', value: 'worm', description: 'grab kind: actors representing their owner.' },
+      { name: 'projectile', value: 'projectile', description: 'grab kind: actors in flight.' },
+    ],
+  },
+  {
+    name: 'wa.camera.follow',
+    description: 'Rules accepted by wa.camera.follow for which camera requests this machine follows.',
+    values: [
+      { name: 'all', value: 'all', description: 'Follow camera requests from every worm.' },
+      { name: 'owned', value: 'owned', description: 'Follow requests from worms this machine owns.' },
+    ],
+  },
+  {
+    name: 'wa.hud.key names',
+    description: 'Key names accepted by wa.hud.key(). Read from this machine only. Not the same list as wa.keys, which accepts any virtual-key code.',
+    values: [
+      { name: 'a..z', value: 'a..z', description: 'Letter keys, case-insensitive.' },
+      { name: '0..9', value: '0..9', description: 'Digit keys.' },
+      { name: 'shift', value: 'shift', description: 'Either Shift key.' },
+      { name: 'ctrl', value: 'ctrl', description: 'Either Ctrl key.' },
+      { name: 'alt', value: 'alt', description: 'Either Alt key.' },
+      { name: 'tab', value: 'tab', description: 'Tab key.' },
+    ],
+  },
+  {
+    name: 'wa.keys names',
+    description:
+      'Key names accepted by wa.keys.watch(), wa.keys.pressed() and wa.keys.pressed_now(). Case-insensitive; a virtual-key code 0..255 or the forms "#75" / "0x4B" also work.',
+    values: [
+      { name: 'a..z', value: 'a..z', description: 'Letter keys, case-insensitive (0x41-0x5A).' },
+      { name: '0..9', value: '0..9', description: 'Top-row digit keys (0x30-0x39), one character only.' },
+      { name: 'f1..f24', value: 'f1..f24', description: 'Function keys (0x70-0x87).' },
+      { name: 'numpad0..numpad9', value: 'numpad0..numpad9', description: 'Numpad digits (0x60-0x69); num0-num9 also work.' },
+      { name: 'left/right/up/down', value: 'left/right/up/down', description: 'Arrow keys (0x25-0x28).' },
+      { name: 'shift/ctrl/alt', value: 'shift/ctrl/alt', description: 'Either side (0x10/0x11/0x12). lshift, rshift, lctrl, rctrl, lalt, ralt, lcontrol, rcontrol, lmenu and rmenu name one side.' },
+      { name: 'space', value: 'space', description: 'Space bar (0x20); spacebar also works.' },
+      { name: 'enter', value: 'enter', description: 'Enter (0x0D); return also works.' },
+      { name: 'tab', value: 'tab', description: 'Tab (0x09).' },
+      { name: 'backspace', value: 'backspace', description: 'Backspace (0x08); back also works.' },
+      { name: 'insert/delete', value: 'insert/delete', description: 'Insert and Delete (0x2D/0x2E); ins and del also work.' },
+      { name: 'home/end', value: 'home/end', description: 'Home and End (0x24/0x23).' },
+      { name: 'pageup/pagedown', value: 'pageup/pagedown', description: 'Page Up and Page Down (0x21/0x22); pgup, pgdn, prior and next also work.' },
+      { name: 'pause', value: 'pause', description: 'Pause (0x13).' },
+      { name: 'capslock/numlock', value: 'capslock/numlock', description: 'Caps Lock and Num Lock (0x14/0x90); caps also works.' },
+      { name: 'scrolllock', value: 'scrolllock', description: 'Scroll Lock (0x91); scroll also works.' },
+      { name: 'mb3/mb4/mb5', value: 'mb3/mb4/mb5', description: 'Middle and the two side buttons (0x04-0x06); middle, mbutton, xbutton1 and xbutton2 also work. The primary buttons are reserved.' },
+      { name: 'punctuation', value: 'punctuation', description: 'semicolon, plus/equals, comma, minus, period, slash, grave/tilde, lbracket, backslash, rbracket, quote, or the character itself.' },
+      { name: '"#75" / "0x4B"', value: '#75', description: 'Decimal (#) or hex (0x) virtual-key code. Two or more bare digits are decimal too, so "16" is Shift, not the 1 and 6 keys.' },
+      { name: '0x4B (integer)', value: 0x4b, description: 'A Win32 virtual-key code 0..255 as a number: the unambiguous form.' },
+    ],
+  },
+  {
+    name: 'MissileEntity.action',
+    description:
+      'Values of `m.action` on `wa.on.missile_frame`: the missile\'s own action, read from WA\'s `MISSILE_ACTION` (`+0x330`). A cluster bit reports its own action, not its parent weapon\'s type. `nil` if the action code is unknown.',
+    values: [
+      { name: 'none', value: 'none', description: 'No behaviour action: an ordinary round that flies until it hits or fuses.' },
+      { name: 'homing', value: 'homing', description: 'Homing: arms for `homing_arm_ms`, then locks toward `target_x`/`target_y` for `homing_time_ms`. `m.state` is `"arming"`, `"locked"` or `"expired"`.' },
+      { name: 'standard', value: 'standard', description: 'WA\'s standard missile action. `m.state` is `nil`.' },
+      { name: 'roam', value: 'roam', description: 'Roaming animal (sheep, skunk, cow, pigeon...). `m.state` is `"walking"`, `"airborne"`, `"underwater"`, `"flying"`, `"swimming"` or `"falling"`.' },
+      { name: 'dig', value: 'dig', description: 'Digger. `m.state` is `"diving"`, `"digging"` or `"done"`.' },
+      { name: 'cluster', value: 'cluster', description: 'Clustering round. `m.state` is `nil`; the bits it spawns carry their own `m.action`.' },
+    ],
+  },
+  {
+    name: 'MissileEntity.state',
+    description:
+      'Values of `m.state` on `wa.on.missile_frame`. WA has no single missile state word, so this is a read-only label derived from `m.action`: it is `nil` unless the action has phases. Never write it and never compare it across actions. Two names, "walking" and "falling", are also worm states with different meanings: read `m.action` alongside it.',
+    values: [
+      { name: 'arming', value: 'arming', description: 'Homing: the arm delay is still counting down (`m.homing == false`, `m.homing_arm_ms > 0`). It does not steer yet.' },
+      { name: 'locked', value: 'locked', description: 'Homing: the lock is on and it is steering toward its target (`m.homing == true`, `"lock"` or `"pigeon"`).' },
+      { name: 'expired', value: 'expired', description: 'Homing: arm and burn time are spent; it flies on as an ordinary missile (`m.homing == false`, `m.homing_arm_ms == 0`).' },
+      { name: 'walking', value: 'walking', description: 'Roam: on the ground, not moving under its own power. Spelled the same as `worm.state == "walking"`, but it is not that: test `m.action` first.' },
+      { name: 'airborne', value: 'airborne', description: 'Roam: off the ground or in the air mid-hop, and not in water.' },
+      { name: 'underwater', value: 'underwater', description: 'Roam: in or under water. Checked before airborne, so a missile entering water reports this rather than airborne.' },
+      { name: 'flying', value: 'flying', description: 'Roam: steered flight, e.g. Super Sheep after the player presses Space.' },
+      { name: 'swimming', value: 'swimming', description: 'Roam: steered flight while below the water line, e.g. Aqua Sheep.' },
+      { name: 'falling', value: 'falling', description: 'Roam: dropping out of steered flight without exploding (e.g. into water). Also a worm state, and a different one: test `m.action` first.' },
+      { name: 'diving', value: 'diving', description: 'Dig: has not met terrain yet.' },
+      { name: 'digging', value: 'digging', description: 'Dig: eating through terrain (`m.dig_ticks > 0`).' },
+      { name: 'done', value: 'done', description: 'Dig: finished its travel; `m.dig_ticks == 0`.' },
+    ],
+  },
+  {
+    name: 'MissileEntity.homing_kind',
+    description:
+      'Values of `m.homing_kind` on `wa.on.missile_frame`, fixed when the missile was built. Only present while `m.action == "homing"`.',
+    values: [
+      { name: 'lock', value: 'lock', description: 'A direct lock: the missile steers straight at `target_x`/`target_y`.' },
+      { name: 'pigeon', value: 'pigeon', description: 'The pigeon dodge: homing that swerves terrain. WA offers no field for "is it turning this frame", so infer it from the velocity change.' },
+    ],
+  },
+  {
+    name: 'wa.crates.set_drop',
+    description: 'Drop styles accepted by wa.crates.set_drop: "pop" with an options table, or false for the stock drops.',
+    values: [
+      { name: 'pop', value: 'pop', description: 'Crates pop into place with pitch and height options.' },
+      { name: 'false', value: 'false', description: 'Restore WA chutes and teleports.' },
+    ],
+  },
+  {
+    name: 'wa.hud.text font',
+    description: 'Font names accepted by wa.hud.text and wa.hud.line in the font option.',
+    values: [
+      { name: 'small', value: 'small', description: 'Small HUD font.' },
+      { name: 'standard', value: 'standard', description: 'Standard HUD font (default).' },
+      { name: 'medium', value: 'medium', description: 'Medium HUD font.' },
+    ],
+  },
+  {
+    name: 'wa.hud.text color',
+    description: 'Colour names accepted by wa.hud.text and wa.hud.line in the color option.',
+    values: [
+      { name: 'white', value: 'white', description: 'White (default).' },
+      { name: 'grey', value: 'grey', description: 'Grey.' },
+      { name: 'red', value: 'red', description: 'Red.' },
+      { name: 'blue', value: 'blue', description: 'Blue.' },
+      { name: 'green', value: 'green', description: 'Green.' },
+      { name: 'yellow', value: 'yellow', description: 'Yellow.' },
+      { name: 'purple', value: 'purple', description: 'Purple.' },
+      { name: 'cyan', value: 'cyan', description: 'Cyan.' },
+    ],
+  },
+  {
+    name: 'wa.hud.text align',
+    description: 'Alignment names accepted by wa.hud.text in the align option.',
+    values: [
+      { name: 'left', value: 'left', description: 'Left-aligned (default).' },
+      { name: 'center', value: 'center', description: 'Centred on x.' },
+      { name: 'right', value: 'right', description: 'Right-aligned on x.' },
+    ],
+  },
+  {
+    name: 'wa.cpu.hold',
+    description: 'Modes accepted by wa.cpu.hold(team, mode).',
+    values: [
+      { name: 'true', value: 'true', description: 'Stop the CPU for the rest of the turn.' },
+      { name: '"skip"', value: 'skip', description: 'Stop the CPU at the next skip.' },
+      { name: 'false', value: 'false', description: 'Let the CPU play again (also nil).' },
+    ],
+  },
+  {
+    name: 'wa.panel.set_layout rows',
+    description: 'Rows accepted by each move in wa.panel.set_layout.',
+    values: [
+      { name: 'F1..F12', value: 'F1..F12', description: 'A weapon-panel function row.' },
+      { name: 'utility', value: 'utility', description: 'The utility row under the panel.' },
+    ],
+  },
+  {
+    name: 'wa.fog.get channels',
+    description: 'Channel names accepted by wa.fog.get and returned by wa.fog.defaults.',
+    values: [
+      { name: 'circle_radius', value: 'circle_radius', description: 'Worm awareness circle, px. Default 250.' },
+      { name: 'cone_width', value: 'cone_width', description: 'Aim cone width, degrees. Default 45.' },
+      { name: 'cone_length', value: 'cone_length', description: 'Aim cone reach, px. Default 0.' },
+      { name: 'shadow_cast', value: 'shadow_cast', description: 'Terrain blocks vision. Default 1.' },
+      { name: 'discover', value: 'discover', description: 'Terrain memory: off, texture, live, premapped. Default 1.' },
+      { name: 'view_ownership', value: 'view_ownership', description: 'Whose vision lights the map: alliance, active, everyone. Default 1.' },
+      { name: 'animal_circle_radius', value: 'animal_circle_radius', description: 'Animal awareness circle, px. Default 150.' },
+      { name: 'animal_cone_length', value: 'animal_cone_length', description: 'Animal cone reach, px. Default 0.' },
+      { name: 'animal_cone_width', value: 'animal_cone_width', description: 'Animal cone width, degrees. Default 45.' },
+      { name: 'proj_circle', value: 'proj_circle', description: 'Projectile awareness padding, px. Default 5.' },
+      { name: 'proj_cone_length', value: 'proj_cone_length', description: 'Projectile cone reach, px. Default 0.' },
+      { name: 'proj_cone_width', value: 'proj_cone_width', description: 'Projectile cone width, degrees. Default 45.' },
+      { name: 'proj_shadow_cast', value: 'proj_shadow_cast', description: 'Projectile vision shadow casting. Default 0.' },
+      { name: 'explosion_circle', value: 'explosion_circle', description: 'Explosion light radius, px. Default 40.' },
+      { name: 'explosion_shadow_cast', value: 'explosion_shadow_cast', description: 'Explosion vision shadow casting. Default 1.' },
+      { name: 'crate_circle', value: 'crate_circle', description: 'Crate awareness circle, px. Default 20.' },
+      { name: 'spectator_mode', value: 'spectator_mode', description: 'Reveal the map to spectators. Default 1.' },
+      { name: 'placement_vision', value: 'placement_vision', description: 'Map visible during worm placement. Default 0.' },
+      { name: 'fog_floor', value: 'fog_floor', description: 'Fog brightness floor, percent. Default 0.' },
+      { name: 'explosion_ownership', value: 'explosion_ownership', description: 'Who sees explosion light: everyone or active. Default 0.' },
+      { name: 'proj_ownership', value: 'proj_ownership', description: 'Who sees projectile light: everyone or active. Default 0.' },
+      { name: 'crate_shadow_cast', value: 'crate_shadow_cast', description: 'Crate vision shadow casting. Default 1.' },
+      { name: 'hide_enemy_hud', value: 'hide_enemy_hud', description: 'Hide other sides HUD. Default 0.' },
+    ],
+  },
 ];
 
 export const BUILTIN_FUNCTIONS: FunctionDef[] = [
@@ -475,8 +717,31 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     name: 'wa.world.keys',
     parameters: [],
     returnType: 'table',
-    description: 'Returns the synchronized key state: `{ left, right, up, down, jump, shift, q, space, ctrl, plus_key, minus_key, alt, pause_key, tab, digit }`. All keys read false while chat or the Esc menu is open, or when WA doesn\'t have focus.',
+    description: 'Returns the synchronized key state: `{ left, right, up, down, jump, shift, q, space, ctrl, plus_key, minus_key, alt, pause_key, tab, digit }`. All keys read false while chat or the Esc menu is open, or when WA doesn\'t have focus. This fixed 15-field table is not `wa.keys`, which reads any key you watch; for input a player may want to rebind, declare a `[[components.keys]]` action and read `ctx.key`.',
     example: 'local k = wa.world.keys()\nif k.q then ... end',
+  },
+  {
+    name: 'wa.keys.watch',
+    parameters: [
+      { name: 'key', type: 'string | int | table', description: 'A key name, a Win32 virtual-key code 0..255, or a list of either' },
+    ],
+    returnType: 'nil',
+    description: 'Declares the keys to synchronize for the match. Call it while the pack installs (install(ctx), a module chunk or an actor on()); in simulation or after the watch set locks it is an error. Names are case-insensitive: a-z, 0-9 (single characters are keys), f1-f24, numpad0-numpad9 and numpad* + - . /, arrows, insert/delete, home/end, pageup/pagedown, backspace, tab, enter, space, pause, capslock, numlock, scrolllock, shift/ctrl/alt and their left/right forms, and the punctuation names (semicolon, plus/equals, comma, minus, period, slash, grave/tilde, lbracket, backslash, rbracket, quote). Integers 0..255 are VK codes; as strings use "#75" or "0x4B", because a one-digit string is a key and two or more digits are a decimal code ("75" is 0x4B, "16" is Shift). Reserved and refused: Escape, Print Screen, the Windows keys, Sleep and the three primary mouse buttons (MB3-MB5 are fine). The engine unites every pack\'s calls and locks the set before the match. With wkRemapKeys loaded, a key RemapKeys.ini claims is accepted but reads false for the whole match.',
+    example: 'wa.keys.watch({ "e", "f13", "lshift", "numpad5", 0x45 })',
+  },
+  {
+    name: 'wa.keys.pressed',
+    parameters: [{ name: 'key', type: 'string | int', description: 'A watched key name or VK code' }],
+    returnType: 'bool',
+    description: 'Whether the watched key is held for the active turn\'s controlling player, synchronized across every machine. Not this machine\'s keyboard (`wa.hud.key`) and not the stock table (`wa.world.keys()`). A key held across a turn change stays suppressed until it is released and pressed again, and keys release while chat or the Esc menu is open or WA lost focus. An unwatched key reads false and warns once in `wkLua.log` per match.',
+    example: 'wa.on.frame(function()\n  if wa.keys.pressed("e") then ... end\nend)',
+  },
+  {
+    name: 'wa.keys.pressed_now',
+    parameters: [{ name: 'key', type: 'string | int', description: 'A watched key name or VK code' }],
+    returnType: 'bool',
+    description: 'True for exactly one simulation frame on a false-to-true edge of a watched key, synchronized across machines; a tap and release inside one frame still counts. Read it from simulation callbacks. An unwatched key reads false and warns once in `wkLua.log` per match.',
+    example: 'wa.on.frame(function()\n  if wa.keys.pressed_now("f13") then ... end\nend)',
   },
   {
     name: 'wa.world.cavern',
@@ -789,7 +1054,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     returnType: 'void',
     description: 'Claims the weapon component\'s assigned slot during `install` and configures its record, art, and behavior. Don\'t specify a slot; use the nested record groups instead of flat fields.',
     example: `wa.weapons.replace({
-  copy_from = "bazooka",
+  copy_from = "stock.bazooka",
   name = "Heavy Bazooka",
   missile = {
     explosion = { power = 80, push_pct = 60 },
@@ -802,7 +1067,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     parameters: [{ name: 'spec', type: 'table', description: '{ weapon, sprite, cluster_sprite } (WA sprite names)' }],
     returnType: 'void',
     description: 'Swaps the flight sprite and cluster sprite of a placed weapon at runtime.',
-    example: 'wa.weapons.retarget({ weapon = "bazooka", sprite = "banana" })',
+    example: 'wa.weapons.retarget({ weapon = "stock.bazooka", sprite = "banana" })',
   },
   {
     name: 'wa.weapons.launch',
@@ -827,21 +1092,21 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     parameters: [{ name: 'spec', type: 'table', description: '{ weapon = string, worm, x = number, y = number, vx = number, vy = number, ... } (px positions, px/frame speeds; extra fields are passed to on_fire)' }],
     returnType: 'void',
     description: 'Calls a placed weapon\'s `on_fire` handler by ID without wind-up or ammo cost. Extra fields are forwarded to the handler. Simulation callbacks only.',
-    example: 'wa.weapons.fire({ weapon = "baseball_bat", worm = worm, x = worm.x, y = worm.y })',
+    example: 'wa.weapons.fire({ weapon = "stock.baseball_bat", worm = worm, x = worm.x, y = worm.y })',
   },
   {
     name: 'wa.weapons.click',
     parameters: [{ name: 'spec', type: 'table', description: '{ weapon = string, worm, x = number, y = number, vx = number, vy = number } (px positions, px/frame speeds)' }],
     returnType: 'void',
     description: 'Calls a placed weapon\'s `on_click` handler by ID. Simulation callbacks only.',
-    example: 'wa.weapons.click({ weapon = "sheep_strike", worm = worm, x = worm.x, y = worm.y, vx = 5 })',
+    example: 'wa.weapons.click({ weapon = "stock.sheep_strike", worm = worm, x = worm.x, y = worm.y, vx = 5 })',
   },
   {
     name: 'wa.weapons.notify_grant',
     parameters: [{ name: 'spec', type: 'table', description: '{ worm, items = { { weapon = string, amount = int }, ... }, x = number, y = number } (x/y optional, px)' }],
     returnType: 'void',
     description: 'Emits a `weapon_grant` event for weapons granted by script without changing ammo (simulation callbacks only).',
-    example: 'wa.weapons.notify_grant({ worm = worm, items = { { weapon = "grenade", amount = 2 } } })',
+    example: 'wa.weapons.notify_grant({ worm = worm, items = { { weapon = "stock.grenade", amount = 2 } } })',
   },
   {
     name: 'wa.sprites.key',
@@ -867,7 +1132,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
       { name: 'spec', type: 'table', description: '{ path, volume = 1, fade_ms = 0, loop = true } (mod WAV path; volume 0..1; fade_ms 0..60000)' },
     ],
     returnType: 'AmbientHandle',
-    description: 'Plays a global mod WAV with no position, pan, or distance attenuation. Loops by default and fades in over `fade_ms`. Max 8 at once (a 9th stops the oldest); stops at match end. Presentation only; safe in any callback.',
+    description: 'Plays a global mod WAV with no position, pan, or distance attenuation. Loops by default and fades in over `fade_ms`. Max 8 at once (a 9th stops the oldest); stops at match end. Each machine hears its own copy, so it\'s safe in any callback.',
     example: 'local h = wa.sound.ambient({ path = "sounds/rain.wav", volume = 0.6 })',
   },
   {
@@ -878,7 +1143,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
       { name: 'opts', type: 'table', optional: true, description: '{ volume = 1, pitch = 1, fade_ms = 0 } (volume 0..1; pitch a factor 0.25..4; fade_ms 0..60000)' },
     ],
     returnType: 'LoopHandle',
-    description: 'Loops a pack WAV at a worm, actor, or object, panned and faded by its distance from the camera as WA\'s own body sounds are, until `h:stop` or the target is freed. Outside the 64 one-shot voices; at most 32 at once, apart from the 8 ambient sounds. Presentation only, so any callback may start one on every peer. A dead target gives a handle that does nothing. Post-1.0 DLL builds only: test `wa.sound.loop` before calling it.',
+    description: 'Loops a pack WAV at a worm, actor, or object, panned and faded by its distance from the camera as stock body sounds are, until `h:stop` or the target is freed. Outside the 64 one-shot voices; at most 32 at once, apart from the 8 ambient sounds. It plays on the peer that calls it, so any callback may start one. A dead target returns a handle that does nothing. Needs a WormBench newer than 1.0, where `wa.sound.loop` is present; test for it before calling.',
     example: 'local hum = wa.sound.loop(worm, "sounds/hum.wav", { volume = 0.8 })',
   },
   {
@@ -887,7 +1152,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
       { name: 'spec', type: 'table', description: '{ points = { {x, y}, {x, y}, {x, y}, {x, y} }, color = 0xAARRGGBB | colors = { c1, c2, c3, c4 }, sprite = "name", frame = int, blend = "alpha"|"add", depth = int, uv = { u0, v0, u1, v1 }, occluded_by = { "terrain", "water" }, glow = bool, over_labels = bool, visibility = worm }' }
     ],
     returnType: 'void',
-    description: 'Draws a world-space GPU quad inside `wa.on.draw`. `occluded_by` says what hides it besides its depth: `"terrain"` solid land, `"water"` WA\'s front water. `glow = true` draws the tint glow of the `visibility` worm behind it. `over_labels = true` (front draws only) puts it over the worms\' name, team and health labels too, still under fog, darkness and the rest of the HUD. `sprite` may name a stock sprite once a component lists it in `wa.assets.load{ wa_sprites }`; an unlisted stock name is an error.',
+    description: 'Draws a world-space GPU quad inside `wa.on.draw`. `occluded_by` names what hides it besides its depth: `"terrain"` solid land, `"water"` WA\'s front water. `glow = true` draws the tint glow of the `visibility` worm behind it. `over_labels = true` (front draws only) puts it over the worms\' name, team and health labels too, still under fog, darkness and the other HUD layers. `sprite` may name a stock sprite once a component lists it in `wa.assets.load{ wa_sprites }`; an unlisted stock name is an error.',
     example: 'wa.draw.quad({ points = { {x1, y1}, {x2, y2}, {x3, y3}, {x4, y4} }, sprite = "laser", blend = "add" })',
   },
   {
@@ -903,7 +1168,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     name: 'wa.draw.random',
     parameters: [],
     returnType: 'float',
-    description: 'Returns a client-local random float in `[0.0, 1.0)` for visual effects inside `wa.on.draw`. Doesn\'t advance the lockstep RNG.',
+    description: 'Returns a client-local random float in `[0.0, 1.0)` for visual effects, safe in any callback. It doesn\'t advance the lockstep RNG, so two peers get different numbers.',
     example: 'local jitter = (wa.draw.random() - 0.5) * 4',
   },
   {
@@ -947,7 +1212,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
       { name: 'opts', type: 'table', optional: true, description: '{ font = "standard", color = "white" } (font: small, standard, medium; color: white, grey, red, blue, green, yellow, purple, cyan)' },
     ],
     returnType: 'void',
-    description: 'Writes a stacked HUD line on the top-left of the screen (below the chat bar). Inside `wa.on.hud` only; presentation only, requires Direct3D 9.',
+    description: 'Writes a stacked HUD line on the top-left of the screen (below the chat bar). Inside `wa.on.hud` only; draws only, and needs Direct3D 9.',
     example: 'wa.hud.line("Score: " .. score, { font = "medium", color = "yellow" })',
   },
   {
@@ -968,7 +1233,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     name: 'wa.hud.reserve',
     parameters: [{ name: 'h', type: 'int', description: 'Pixels to reserve over the wind bar, 1 or more (at most 200 a frame across all mods)' }],
     returnType: 'int',
-    description: 'Keeps `h` px over the wind bar for a pack\'s own bar this frame; the utility tray and bottom-right windows move up over it. Returns the band\'s top Y in screen px. A frame that doesn\'t call it gives the room back. Inside `wa.on.hud` only.',
+    description: 'Keeps `h` px over the wind bar for a pack\'s own bar this frame; the utility tray and bottom-right windows move up over it. Returns the band\'s top Y in screen px. A frame that doesn\'t call it hands the room back. Inside `wa.on.hud` only.',
     example: 'local y = wa.hud.reserve(28)',
   },
   {
@@ -1024,7 +1289,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
       { name: 'opts', type: 'table', optional: true, description: '{ public = bool } (with "owned", also ignore neutral requests when public = false)' },
     ],
     returnType: 'string, bool',
-    description: 'Sets or reads the automatic camera follow rule. With no arguments, returns the current rule and whether neutral objects still move the camera. Presentation only; safe in any callback.',
+    description: 'Sets or reads the automatic camera follow rule. With no arguments, returns the current rule and whether neutral objects still move the camera. Visual only; safe in any callback.',
     example: 'wa.camera.follow("owned", { public = false })',
   },
   {
@@ -1068,11 +1333,11 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
   {
     name: 'wa.inventory.create',
     parameters: [
-      { name: 'spec', type: 'table', description: '{ id = "store_id", slots = { "bazooka", "grenade", ... } }' }
+      { name: 'spec', type: 'table', description: '{ id = "store_id", slots = { "stock.grenade", "px.javelin", ... } } (weapon ids)' }
     ],
     returnType: 'InventoryStore',
-    description: 'Creates a mod-scoped virtual inventory store keyed by worm ID for classes, drafting, and Highlander rules.',
-    example: 'local inv = wa.inventory.create({ id = "loot", slots = { "bazooka", "grenade" } })',
+    description: 'Creates a mod-scoped virtual inventory store keyed by worm ID for classes, drafting, and Highlander rules. Each `slots` entry is a weapon id (`stock.grenade` or a component id); `inv:apply` passes those ids to `worm:ammo`, so a label that names no weapon applies nothing.',
+    example: 'local inv = wa.inventory.create({ id = "loot", slots = { "stock.bazooka", "stock.grenade" } })',
   },
   {
     name: 'wa.on.skim',
@@ -1112,12 +1377,12 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
   {
     name: 'wa.on.missile_frame',
     parameters: [
-      { name: 'callback', type: 'function', description: 'function(m) - m has id, weapon, sprite, collision_mask, msg, phase, is_bit; x/y in px, vx/vy in px/frame, damp/wind_scale/gravity_scale (1.0 = normal)' },
+      { name: 'callback', type: 'function', description: 'function(m) - m has id, weapon, sprite, collision_mask, msg, phase, is_bit, action, state; x/y in px, vx/vy in px/frame, damp/wind_scale/gravity_scale (1.0 = normal); homing/roam/dig add their own read-only fields' },
       { name: 'opts', type: 'table', optional: true, description: '{ weapons = { weapon ids }, phase = "pre" | "post" } (filter by weapon ID and/or phase)' },
     ],
     returnType: 'void',
-    description: 'Runs every frame for active projectiles. Lets you read/write physics or change `m.sprite` (`0` hides it). Pass `opts` to skip Lua calls for other missiles. `m.id` is unique and consistent across peers; `m.weapon` is the firing weapon ID.',
-    example: 'wa.on.missile_frame(function(m)\n  if m.weapon == "chilli_bomb" then m.sprite = 0 end\nend, { weapons = { "px.chilli_bomb" }, phase = "post" })',
+    description: 'Runs every frame for active projectiles. Lets you read/write physics or change `m.sprite` (`0` hides it). Pass `opts` to skip Lua calls for other missiles. `m.id` is unique and consistent across peers; `m.weapon` is the firing weapon ID. `m.action` and `m.state` are read-only behaviour labels (`m.state` is nil for actions without phases); per-action fields such as `m.homing`, `m.target_x` or `m.dig_ticks` are nil outside their action.',
+    example: 'wa.on.missile_frame(function(m)\n  if m.action == "homing" and m.homing then\n    wa.log("locked onto " .. m.target_x .. ", " .. m.target_y)\n  end\nend)',
   },
   {
     name: 'wa.on.missile_contact',
@@ -1204,10 +1469,10 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
   },
   {
     name: 'wa.weapons.visual',
-    parameters: [{ name: 'weapon', type: 'string', description: 'Weapon name' }],
+    parameters: [{ name: 'weapon', type: 'string', description: 'Placed weapon id or `stock.<name>`' }],
     returnType: 'table | nil',
     description: 'Returns presentation art for a weapon: `{ sprite, frame, kind, width, height }`, or nil.',
-    example: 'local v = wa.weapons.visual("bazooka")',
+    example: 'local v = wa.weapons.visual("stock.bazooka")',
   },
   {
     name: 'wa.world.frame',
@@ -1220,7 +1485,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     name: 'wa.world.is_local_alliance',
     parameters: [{ name: 'alliance', type: 'int', description: 'Alliance / coalition number' }],
     returnType: 'bool',
-    description: 'Returns true if the alliance belongs to the local player. Presentation only.',
+    description: 'Returns true if the alliance belongs to the local player. Answered per machine, not read by the simulation.',
     example: 'if wa.world.is_local_alliance(p.alliance) then ... end',
   },
   {
@@ -1290,6 +1555,30 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     example: 'if wa.teams.surrendered(2) then return end',
   },
   {
+    name: 'wa.cpu.level',
+    parameters: [{ name: 'team', type: 'int', description: 'Team number 1 to 6 (worm.team)' }],
+    returnType: 'int | nil',
+    description: 'Returns the CPU takeover level for a team, or nil when a player runs that team. Safe in any callback.',
+    example: 'local level = wa.cpu.level(2)',
+  },
+  {
+    name: 'wa.cpu.hold',
+    parameters: [
+      { name: 'team', type: 'int', description: 'Team number 1 to 6 (worm.team)' },
+      { name: 'mode', type: 'bool | string', description: 'true stops the CPU for the rest of the turn, "skip" stops it at the next skip, false or nil lets it play again' },
+    ],
+    returnType: 'void',
+    description: 'Holds or releases the CPU for a team this turn. Simulation callbacks only; the hold lasts until the turn ends.',
+    example: 'wa.cpu.hold(2, "skip")',
+  },
+  {
+    name: 'wa.cpu.held',
+    parameters: [{ name: 'team', type: 'int', description: 'Team number 1 to 6 (worm.team)' }],
+    returnType: 'bool',
+    description: 'Returns whether the CPU for a team is hard-held this turn (mode true, not "skip"). Safe in any callback.',
+    example: 'if wa.cpu.held(2) then ... end',
+  },
+  {
     name: 'wa.math.cos',
     parameters: [{ name: 'angle', type: 'float', description: 'Angle in radians' }],
     returnType: 'float',
@@ -1351,7 +1640,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
   },
   {
     name: 'wa.worms.spawn',
-    parameters: [{ name: 'spec', type: 'table', description: '{ team, x, y, name, health }' }],
+    parameters: [{ name: 'spec', type: 'table', description: '{ team = 1..6, x = px, y = px, name = "Worm", health = 1..1000 }' }],
     returnType: 'WormHandle',
     description: 'Spawns a worm on a team, reusing a dead worm slot first. A worm that died this turn holds its slot until WA tallies turn damage, so a full team is refused until then. Simulation callbacks only.',
     example: 'wa.worms.spawn({ team = worm.team, x = x, y = y, name = "Reinforcement", health = 200 })',
@@ -1439,7 +1728,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     name: 'wa.panel.stock',
     parameters: [],
     returnType: 'table | nil',
-    description: 'Returns the stock weapon panel geometry on screen this HUD frame (`{ x, y, w, h, open, opened, cells }` in screen px, where each cell is `{ weapon, x, y, size = 24 }`), or nil while closed. Inside `wa.on.hud` only; presentation only.',
+    description: 'Returns the stock weapon panel geometry on screen this HUD frame (`{ x, y, w, h, open, opened, cells }` in screen px, where each cell is `{ weapon, x, y, size = 24 }`), or nil while closed. Inside `wa.on.hud` only; reads the panel, changes nothing.',
     example: 'local panel = wa.panel.stock()\nfor _, cell in ipairs(panel and panel.cells or {}) do ... end',
   },
   {
@@ -1465,7 +1754,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
       { name: 'n', type: 'int', description: '0 for panel_icon, 1+ for panel_icons[n]' },
     ],
     returnType: 'void',
-    description: 'Switches the icon shown on a weapon panel tile. Presentation only; safe in any callback.',
+    description: 'Switches the icon shown on a weapon panel tile. Visual only; safe in any callback.',
     example: 'wa.weapons.panel_icon("px.javelin", 1)',
   },
   {
@@ -1508,7 +1797,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
   // namespace check only WARNS: a missing name means a false positive on working
   // 0.9.11 code, which is the worse error of the two.
   //
-  // Fog is PRESENTATION ONLY (the section lead says so, and wa.fog.visible's
+  // Fog is visual only (the section lead marks it so, and wa.fog.visible's
   // description repeats it for its own case): its results never reach the
   // simulation. That is why nothing here is treated as a lockstep hazard.
   {
@@ -1605,7 +1894,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
       { name: 'spec', type: 'table', description: '{ sprite = "name", frame = 0, blend = "alpha"|"add", depth = int, color = 0xAARRGGBB | colors = { c1, c2, c3, c4 }, uv = { u0, v0, u1, v1 }, occluded_by = { "terrain", "water" }, glow = bool, over_labels = bool } (sprite required; pass visibility to brush:box)' },
     ],
     returnType: 'BrushHandle',
-    description: 'Pre-configures a sprite sheet for batched drawing (`b:box`, `b:boxes`, `b:quads`) without allocating per-frame tables. `sprite` is required; `blend` is `"alpha"` or `"add"`; `color` sets one tint or `colors` sets four corners; `uv` sets frame sub-rect (0..1); `occluded_by` says what hides it besides its depth; `glow = true` draws the tint glow of each draw\'s visibility worm (a brush with `glow` can\'t be kept); `over_labels = true` (front draws only) puts its draws over the worms\' labels too. `sprite` may name a stock sprite once a component lists it in `wa.assets.load{ wa_sprites }`.',
+    description: 'Pre-configures a sprite sheet for batched drawing (`b:box`, `b:boxes`, `b:quads`) without allocating per-frame tables. `sprite` is required; `blend` is `"alpha"` or `"add"`; `color` sets one tint or `colors` sets four corners; `uv` sets frame sub-rect (0..1); `occluded_by` names what hides it besides its depth; `glow = true` draws the tint glow of each draw\'s visibility worm (a brush with `glow` can\'t be kept); `over_labels = true` (front draws only) puts its draws over the worms\' labels too. `sprite` may name a stock sprite once a component lists it in `wa.assets.load{ wa_sprites }`.',
     example: 'local b = wa.draw.brush({ sprite = "sprites/Glow.png", blend = "add" })\nwa.on.draw(function()\n  b:box(x, y, 8, 6, angle)\nend)',
   },
   {
@@ -1646,7 +1935,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     name: 'wa.music.set_pitch',
     parameters: [{ name: 'factor', type: 'number', description: 'Pitch/tempo multiplier, 1/16..2 (0.5 is an octave lower and half speed)' }],
     returnType: 'void',
-    description: 'Scales soundtrack pitch and tempo together across tracks until changed again (resets to 1 each match). Presentation only; safe in any callback.',
+    description: 'Scales soundtrack pitch and tempo together across tracks until changed again (resets to 1 each match). Visual only; safe in any callback.',
     example: 'wa.music.set_pitch(0.5)',
   },
   {
@@ -1655,7 +1944,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
       { name: 'spec', type: 'table', description: '{ x, y, amplitude = 6, wavelength = 48, speed = 200, duration_ms = 600, falloff = wavelength } (amplitude 0..64 px, wavelength 8..4096 px)' },
     ],
     returnType: 'RippleHandle',
-    description: 'Starts a world-space screen ripple from `(x, y)` affecting terrain, water, worms, objects, actors, names, and crosshair (not the HUD). Presentation only; safe in any callback. Max 32 active (a 33rd ends the oldest). Requires Direct3D 9 shaders.',
+    description: 'Starts a world-space screen ripple from `(x, y)` affecting terrain, water, worms, objects, actors, names, and crosshair (not the HUD). Visual only; safe in any callback. Max 32 active (a 33rd ends the oldest). Needs Direct3D 9 shaders.',
     example: 'local r = wa.view.ripple({ x = 100, y = 200, amplitude = 8 })',
   },
   {
@@ -1694,7 +1983,7 @@ export const BUILTIN_CLASSES: ClassDef[] = [
       { name: 'vy', kind: 'variable', returnType: 'number', description: 'Velocity Y in px/frame' },
       { name: 'facing', kind: 'variable', returnType: 'int', description: 'Facing direction: -1 (left) or 1 (right) (writable)' },
       { name: 'gravity', kind: 'variable', returnType: 'number', description: 'Gravity scale factor (1 = normal, 0 = none). Nonzero values let WA move the actor. Writes require simulation callbacks.', example: 'a.gravity = 0.5' },
-      { name: 'visible', kind: 'variable', returnType: 'bool', description: 'Whether this machine draws the actor. Presentation only; physics and collisions still run.', example: 'a.visible = false' },
+      { name: 'visible', kind: 'variable', returnType: 'bool', description: 'Whether this machine draws the actor. Visual only; physics and collisions still run.', example: 'a.visible = false' },
       { name: 'camera', kind: 'variable', returnType: 'nil | bool | int', description: 'Per-frame camera request: `nil` or `false` disables it; `0..13` requests the camera at that priority (filtered by `wa.camera.follow` using owner side). Safe in any callback.' },
       // `a:dig` is GONE in 0.9.1: no `dig` method exists anywhere in lua-host
       // (grep: zero hits) and no file in the new mods tree calls it -- the
@@ -1708,7 +1997,7 @@ export const BUILTIN_CLASSES: ClassDef[] = [
       { name: 'on_feet', kind: 'method', parameters: [], returnType: 'bool', description: 'Returns true if the actor is resting on solid ground.', example: 'if a:on_feet() then ... end' },
       { name: 'sleep', kind: 'method', parameters: [{ name: 'frames', type: 'int', description: 'Frame calls to skip (0..3000); 0 wakes it' }, { name: 'opts', type: 'table', optional: true, description: '{ near = px } (1..32767: wake when a living worm enters range; left out, no worm wakes it)' }], returnType: 'void', description: 'Skips the actor\'s next `frame` callbacks while WA still moves it and runs other handlers. Wakes early on landing, leaving ground, water, damage, hits, blasts, touch, warp, or a worm within `near` (not `on.contact`). The waking frame call receives `ev.slept`. Simulation callbacks only.', example: 'a:sleep(250, { near = 96 })' },
       { name: 'move', kind: 'method', parameters: [{ name: 'opts', type: 'table', optional: true, description: '{ terrain = bool, worms = bool }' }], returnType: 'table', description: 'Adds velocity to position once and checks ground below: `{ terrain, land, left_ground }`. Doesn\'t sweep, stop at terrain, bounce, or trigger contact events. Simulation callbacks only.', example: 'local hit = a:move({ terrain = true })' },
-      { name: 'gfx', kind: 'method', parameters: [{ name: 'spec', type: 'table', description: '{ angle, scale, tint, depth, occluded_by, glow_of, follow } (occluded_by = { "terrain", "water" }; glow_of = worm shares that worm\'s glow; follow = worm interpolates with that worm)' }], returnType: 'void', description: 'Sets actor draw fields (`angle`, `scale`, `tint`, `depth`, `occluded_by`, `glow_of`, `follow`). `occluded_by` says what hides the draw besides depth (an empty list clears it); `glow_of = worm` draws the worm glow behind this actor (`false` clears it); `follow = worm` interpolates movement with that worm between frames. Drawing only.', example: 'a:gfx({ angle = 45, tint = 0xFF8000, glow_of = worm })' },
+      { name: 'gfx', kind: 'method', parameters: [{ name: 'spec', type: 'table', description: '{ angle, scale, tint, depth, occluded_by, glow_of, follow } (occluded_by = { "terrain", "water" }; glow_of = worm shares that worm\'s glow; follow = worm interpolates with that worm)' }], returnType: 'void', description: 'Sets actor draw fields (`angle`, `scale`, `tint`, `depth`, `occluded_by`, `glow_of`, `follow`). `occluded_by` names what hides the draw besides depth (an empty list clears it); `glow_of = worm` draws the worm glow behind this actor (`false` clears it); `follow = worm` interpolates movement with that worm between frames. Drawing only.', example: 'a:gfx({ angle = 45, tint = 0xFF8000, glow_of = worm })' },
       { name: 'frame', kind: 'method', parameters: [{ name: 'index', type: 'int', description: '0-based frame index' }], returnType: 'void', description: 'Sets the active animation frame (simulation callbacks only).', example: 'a:frame(3)' },
       { name: 'look', kind: 'method', parameters: [{ name: 'spriteKey', type: 'string', description: 'Sprite key or mod-relative path' }], returnType: 'void', description: 'Swaps the actor sprite and resets animation phase (simulation callbacks only).', example: 'a:look("sprites/flare.png")' },
       { name: 'warp', kind: 'method', parameters: [{ name: 'spec', type: 'table', description: '{ x = number, y = number, vx = number, vy = number, facing = -1|1 } (x/y in px, required; speeds in px/frame and facing optional)' }], returnType: 'void', description: 'Moves a live actor immediately and wakes it (simulation callbacks only). Omitted speeds keep current velocity.', example: 'a:warp{ x = 100, y = 200 }' },
@@ -1718,14 +2007,14 @@ export const BUILTIN_CLASSES: ClassDef[] = [
       { name: 'hits', kind: 'variable', returnType: 'table', description: 'Outgoing movement layers: `{ land, worms, mines, crates, objects, missiles }`. Reads return booleans; writes require simulation callbacks.' },
       { name: 'hit_by', kind: 'variable', returnType: 'string | table', description: 'Incoming damage categories: `"all"` or `{ worms, missiles, arrows, mines, actors, bullets, melee, fire, dragon_ball, blasts }`. Writes require simulation callbacks.' },
       { name: 'owner', kind: 'property', returnType: 'WormEntity | nil', description: 'Owning worm, if any (read-only).' },
-      // Fog of war (0.9.11). Presentation only, so it is safe in any callback.
-      { name: 'light', kind: 'variable', returnType: 'string | false | table', description: 'Fog-of-war light for this actor. Visible world actors default to the profile projectile light; invisible, cursor, and screen-space actors start with none. Accepts a preset (`"worm"`, `"animal"`, `"projectile"`, `"crate"`), `false` to disable, or a spec table (`mode` = `"light"`/`"dark"`/`"shadow"`, `circle`, `fill`, `cone`, `seen_by`, `discover`, `strength` 0..255, `owner_strength`, `reach`, `without_fog`, `into_terrain`, `color = 0xRRGGBB`; `color` is for a light mode, and `without_fog` needs one). Presentation only; safe in any callback.', example: 'a.light = "projectile"\na.light = { mode = "dark", circle = 120 }' },
+      // Fog of war (0.9.11). Visual only, so it is safe in any callback.
+      { name: 'light', kind: 'variable', returnType: 'string | false | table', description: 'Fog-of-war light for this actor. Visible world actors default to the profile projectile light; invisible, cursor, and screen-space actors start with none. Accepts a preset (`"worm"`, `"animal"`, `"projectile"`, `"crate"`), `false` to disable, or a spec table (`mode` = `"light"`/`"dark"`/`"shadow"`, `circle`, `fill`, `cone`, `seen_by`, `discover`, `strength` 0..255, `owner_strength`, `reach`, `without_fog`, `into_terrain`, `color = 0xRRGGBB`; `color` is for a light mode, and `without_fog` needs one). Visual only; safe in any callback.', example: 'a.light = "projectile"\na.light = { mode = "dark", circle = 120 }' },
     ],
   },
   {
     name: 'WormEntity',
     description: 'Player worm handle (WormHandle) with engine properties and methods.',
-    syntaxExample: 'worm:equip("bazooka")\nworm:hit(25)\nworm:heal(50)\nworm:carry(x, y)',
+    syntaxExample: 'worm:equip("stock.bazooka")\nworm:hit(25)\nworm:heal(50)\nworm:carry(x, y)',
     members: [
       { name: 'id', kind: 'property', returnType: 'int', description: 'Stable worm ID (team * 16 + index)' },
       { name: 'x', kind: 'variable', returnType: 'number', description: 'Position X in px' },
@@ -1755,7 +2044,7 @@ export const BUILTIN_CLASSES: ClassDef[] = [
       { name: 'state_label', kind: 'property', returnType: 'string | nil', description: 'Debug label for the raw state, including states `worm.state` doesn\'t name (like `"ledge?"`). Diagnostics builds only; for logs, not game logic.' },
       { name: 'team', kind: 'property', returnType: 'int', description: 'Team number (1 to 6)' },
       { name: 'slot', kind: 'property', returnType: 'int', description: 'Selected weapon slot index (1 to 70)' },
-      { name: 'weapon', kind: 'property', returnType: 'string | nil', description: 'Stock weapon name, like "bazooka"' },
+      { name: 'weapon', kind: 'property', returnType: 'string | nil', description: 'Id of the weapon on the worm\'s slot, like "stock.bazooka" or "px.javelin"' },
       { name: 'aim', kind: 'property', returnType: 'float', description: 'Aim sweep fraction (0.0 straight down -> 0.5 level -> 1.0 straight up)' },
       { name: 'aiming', kind: 'property', returnType: 'bool', description: 'True while standing with a weapon or charging' },
       { name: 'drilling', kind: 'property', returnType: 'bool', description: 'True while drilling' },
@@ -1786,16 +2075,16 @@ export const BUILTIN_CLASSES: ClassDef[] = [
       { name: 'set_state', kind: 'method', parameters: [{ name: 'name', type: 'string', description: '"standing" | "falling" | "bungee" | "tumbling" | "teleporting"' }], returnType: 'void', description: 'Transitions the worm into one of the five settable states via WA\'s SetState. Any other name errors; dying worms are unchanged. Simulation callbacks only.', example: 'worm:set_state("falling")' },
       { name: 'clear_keys', kind: 'method', parameters: [], returnType: 'void', description: 'Consumes and clears movement keys for this frame (simulation callbacks only).', example: 'worm:clear_keys()' },
       { name: 'carry', kind: 'method', parameters: [{ name: 'x', type: 'number', description: 'Target X in px' }, { name: 'y', type: 'number', description: 'Target Y in px' }], returnType: 'void', description: 'Moves the worm to `(x, y)` and freezes the turn timer.', example: 'worm:carry(target.x, target.y)' },
-      // 0.9.11. WA's own jump take-off, without inventing a velocity.
+      // 0.9.11. The stock jump take-off, without inventing a velocity.
       { name: 'jump', kind: 'method', parameters: [{ name: 'kind', type: 'string', optional: true, description: '"forward" | "back" | "up" | "backflip"; omitting repeats the last jump' }], returnType: 'void', description: 'Triggers a stock jump take-off from the worm\'s current position; omitting `kind` repeats the last jump.', example: 'worm:jump("backflip")' },
       { name: 'freeze', kind: 'method', parameters: [], returnType: 'void', description: 'Freezes the worm in place.', example: 'worm:freeze()' },
       { name: 'take', kind: 'method', parameters: [{ name: 'opts', type: 'table', optional: true, description: '{ turn = "run" | "freeze", fire = "nothing" | true | { weapon ids }, fire_as = "bungee" }' }], returnType: 'bool', description: 'Hands control of the worm to the mod so it stays where you place it. Returns false for dying, drowning, or dead worms. `fire` allows `"nothing"` (default), `true` (all), or a weapon ID list; `fire_as = "bungee"` lets strikes, Teleport, and Girder fire while held. Use `worm.visible` / `worm.body_visible` to hide it.', example: 'worm:take{ fire = true }' },
       { name: 'release', kind: 'method', parameters: [{ name: 'vx', type: 'int', optional: true, description: 'Release velocity X in px/frame' }, { name: 'vy', type: 'int', optional: true, description: 'Release velocity Y in px/frame' }, { name: 'opts', type: 'table', optional: true, description: '{ tumble = bool, suppress_auto_parachute = bool, landed = bool } (landed = true counts the worm as having touched land, so it may throw the Ninja Rope from the air again)' }], returnType: 'bool', description: 'Returns a taken worm to WA physics (or launches an untaken worm), optionally tumbling. `landed = true` is the Swim Suit\'s water counting as land. Returns false for dying, drowning, or dead worms (0-HP worms not yet dying still launch). Call `worm:release(0, 0)` to drop in place.', example: 'worm:release(0, 2, { tumble = true })' },
       { name: 'fits', kind: 'method', parameters: [{ name: 'x', type: 'number', description: 'Target X in px' }, { name: 'y', type: 'number', description: 'Target Y in px' }], returnType: 'bool', description: 'Tests whether the worm fits at `(x, y)` without colliding. Safe in any callback.', example: 'if worm:fits(x, y) then worm:carry(x, y) end' },
       { name: 'jetpack_steer', kind: 'method', parameters: [{ name: 'on', type: 'bool', optional: true, description: 'Take over jet pack steering (default true)' }, { name: 'opts', type: 'table', optional: true, description: '{ speed_limit = false } lifts the scheme\'s Maximum Jet Pack Speed for this worm until the next call' }], returnType: 'void', description: 'Takes over jet pack steering while keeping stock collisions, fuel HUD, and landing. Resets when the jet pack ends (simulation callbacks only).', example: 'worm:jetpack_steer(true, { speed_limit = false })' },
-      { name: 'equip', kind: 'method', parameters: [{ name: 'weaponName', type: 'string', description: 'Placed weapon ID (px.javelin) or stock slot name' }], returnType: 'int', description: 'Selects a placed weapon by ID. If the team has 0 ammo, grants one temporary shot reclaimed at turn end if unused. Returns ammo held, or 0 if WA refuses selection.', example: 'worm:equip("px.javelin")' },
+      { name: 'equip', kind: 'method', parameters: [{ name: 'weaponName', type: 'string', description: 'Weapon id: a placed component id (`px.javelin`) or `stock.<name>`' }], returnType: 'int', description: 'Selects a placed weapon by ID. If the team has 0 ammo, grants one temporary shot reclaimed at turn end if unused. Returns ammo held, or 0 if WA refuses selection.', example: 'worm:equip("stock.bazooka")' },
       { name: 'use', kind: 'method', parameters: [{ name: 'weaponName', type: 'string', description: 'Placed weapon ID or stock.<name>' }], returnType: 'bool', description: 'Triggers a weapon action (Fire Punch or Jet Pack family) immediately without ammo, delay, or turn impact. Returns false for dying worms, busy worms, or the active worm. Simulation callbacks only.', example: 'worm:use("stock.fire_punch")' },
-      { name: 'ammo', kind: 'method', parameters: [{ name: 'weaponName', type: 'string', description: 'Weapon name' }, { name: 'change', type: 'int | table', optional: true, description: 'Delta to add, or { set = count, keep_delay = bool } (-1 is infinite)' }], returnType: 'int', description: 'Reads, adds, or sets team ammo for a placed weapon by ID. `keep_delay = true` preserves weapon delay. Returns current ammo.', example: 'worm:ammo("bazooka", { set = 3 })' },
+      { name: 'ammo', kind: 'method', parameters: [{ name: 'weaponName', type: 'string', description: 'Weapon id: a placed component id or `stock.<name>`' }, { name: 'change', type: 'int | table', optional: true, description: 'Delta to add, or { set = count, keep_delay = bool } (-1 is infinite)' }], returnType: 'int', description: 'Reads, adds, or sets team ammo for a placed weapon by ID. `keep_delay = true` preserves weapon delay. Returns current ammo.', example: 'worm:ammo("stock.bazooka", { set = 3 })' },
       { name: 'delay', kind: 'method', parameters: [{ name: 'weaponName', type: 'string', description: 'Placed weapon ID, like "px.javelin"' }, { name: 'turns', type: 'int | nil', optional: true, description: 'New delay in turns; omit to read' }], returnType: 'int', description: 'Reads or sets team delay in turns for a placed weapon. Writing requires a simulation callback and a live worm. Returns the active delay.', example: 'worm:delay("px.javelin", 2)' },
       { name: 'input', kind: 'method', parameters: [{ name: 'spec', type: 'table', description: '{ fire = "press"|"release", aim = -90..90, fuse = 1..5, bounce = "min"|"max", click = { x, y }, key = "left"|"right"|"up"|"down"|"face_left"|"face_right"|"jump"|"backflip"|"special"|"tab" }' }], returnType: 'void', description: 'Sends stock input messages to a worm (`fire`, `aim` in degrees -90..90, `fuse` 1..5, `bounce`, `click`, or a single-frame `key`). Works on inactive worms too without steering released weapons. Simulation callbacks only.', example: 'worm:input({ fire = "press", aim = 30 })' },
       { name: 'poison', kind: 'method', parameters: [{ name: 'amount', type: 'int', description: 'Poison damage, 1..1000' }], returnType: 'bool', description: 'Poisons the worm through WA, crediting the current spawn owner. Simulation callbacks only. Returns whether it applied.', example: 'worm:poison(20)' },
@@ -1850,7 +2139,7 @@ export const BUILTIN_CLASSES: ClassDef[] = [
   },
   {
     // 0.9.11. A hand-built light handle, not a world object: it has its own
-    // three methods and nothing else. Presentation only.
+    // three methods and nothing else. Visual only.
     name: 'LightHandle',
     description: 'Standalone fog-of-war light created by `wa.fog.light`.',
     syntaxExample: 'local light = wa.fog.light({ x = 100, y = 200 })\nlight:move(120, 210)\nlight:remove()',
@@ -1892,25 +2181,25 @@ export const BUILTIN_CLASSES: ClassDef[] = [
   {
     name: 'InventoryStore',
     description: 'Mod-scoped virtual inventory store created by `wa.inventory.create`.',
-    syntaxExample: 'local inv = wa.inventory.create({ id = "loot", slots = { "bazooka", "grenade" } })\ninv:add(worm, "bazooka", 1)\ninv:apply(worm, { each = 1 })',
+    syntaxExample: 'local inv = wa.inventory.create({ id = "loot", slots = { "stock.bazooka", "stock.grenade" } })\ninv:add(worm, "stock.bazooka", 1)\ninv:apply(worm, { each = 1 })',
     members: [
       { name: 'id', kind: 'property', returnType: 'string', description: 'Inventory store ID' },
       { name: 'owner', kind: 'property', returnType: 'string', description: 'Owning mod ID' },
-      { name: 'get', kind: 'method', parameters: [{ name: 'worm', type: 'WormHandle', description: 'Worm' }, { name: 'name', type: 'string', description: 'Weapon name' }], returnType: 'int', description: 'Returns the worm\'s count for a weapon in this store.', example: 'local count = inv:get(worm, "bazooka")' },
-      { name: 'set', kind: 'method', parameters: [{ name: 'worm', type: 'WormHandle', description: 'Worm' }, { name: 'name', type: 'string', description: 'Weapon name' }, { name: 'amount', type: 'int', description: 'Amount to set' }], returnType: 'int', description: 'Sets the worm\'s count for a weapon in this store.', example: 'inv:set(worm, "bazooka", 2)' },
-      { name: 'add', kind: 'method', parameters: [{ name: 'worm', type: 'WormHandle', description: 'Worm' }, { name: 'name', type: 'string', description: 'Weapon name' }, { name: 'amount', type: 'int', optional: true, description: 'Amount to add (default 1)' }], returnType: 'int', description: 'Adds to a worm\'s weapon count.', example: 'inv:add(worm, "grenade", 1)' },
-      { name: 'remove', kind: 'method', parameters: [{ name: 'worm', type: 'WormHandle', description: 'Worm' }, { name: 'name', type: 'string', description: 'Weapon name' }, { name: 'amount', type: 'int', optional: true, description: 'Amount to remove (default 1)' }], returnType: 'int', description: 'Removes from a worm\'s weapon count.', example: 'inv:remove(worm, "grenade", 1)' },
-      { name: 'clear', kind: 'method', parameters: [{ name: 'worm', type: 'WormHandle', description: 'Worm' }, { name: 'weapons', type: 'string | table', optional: true, description: '"all", weapon name, or array of names' }], returnType: 'void', description: 'Clears a worm\'s store contents.', example: 'inv:clear(worm)' },
-      { name: 'list', kind: 'method', parameters: [{ name: 'worm', type: 'WormHandle', description: 'Worm' }], returnType: 'table', description: 'Returns an array of weapon names held by the worm in this store.', example: 'local weapons = inv:list(worm)' },
-      { name: 'deal', kind: 'method', parameters: [{ name: 'worm', type: 'WormHandle', description: 'Worm' }, { name: 'pool', type: 'table', description: 'Array of weapon names' }, { name: 'count', type: 'int', optional: true, description: 'Number to deal (default 1)' }], returnType: 'table', description: 'Deterministically deals weapons from `pool` using `wa.random`.', example: 'local dealt = inv:deal(worm, { "bazooka", "grenade" }, 2)' },
+      { name: 'get', kind: 'method', parameters: [{ name: 'worm', type: 'WormHandle', description: 'Worm' }, { name: 'name', type: 'string', description: 'Weapon id from the store\'s slots' }], returnType: 'int', description: 'Returns the worm\'s count for a weapon in this store.', example: 'local count = inv:get(worm, "stock.bazooka")' },
+      { name: 'set', kind: 'method', parameters: [{ name: 'worm', type: 'WormHandle', description: 'Worm' }, { name: 'name', type: 'string', description: 'Weapon id from the store\'s slots' }, { name: 'amount', type: 'int', description: 'Amount to set' }], returnType: 'int', description: 'Sets the worm\'s count for a weapon in this store.', example: 'inv:set(worm, "stock.bazooka", 2)' },
+      { name: 'add', kind: 'method', parameters: [{ name: 'worm', type: 'WormHandle', description: 'Worm' }, { name: 'name', type: 'string', description: 'Weapon id from the store\'s slots' }, { name: 'amount', type: 'int', optional: true, description: 'Amount to add (default 1)' }], returnType: 'int', description: 'Adds to a worm\'s weapon count.', example: 'inv:add(worm, "stock.grenade", 1)' },
+      { name: 'remove', kind: 'method', parameters: [{ name: 'worm', type: 'WormHandle', description: 'Worm' }, { name: 'name', type: 'string', description: 'Weapon id from the store\'s slots' }, { name: 'amount', type: 'int', optional: true, description: 'Amount to remove (default 1)' }], returnType: 'int', description: 'Removes from a worm\'s weapon count.', example: 'inv:remove(worm, "stock.grenade", 1)' },
+      { name: 'clear', kind: 'method', parameters: [{ name: 'worm', type: 'WormHandle', description: 'Worm' }, { name: 'weapons', type: 'string | table', optional: true, description: '"all", one weapon id, or an array of ids' }], returnType: 'void', description: 'Clears a worm\'s store contents.', example: 'inv:clear(worm)' },
+      { name: 'list', kind: 'method', parameters: [{ name: 'worm', type: 'WormHandle', description: 'Worm' }], returnType: 'table', description: 'Returns an array of the weapon ids the worm holds in this store.', example: 'local weapons = inv:list(worm)' },
+      { name: 'deal', kind: 'method', parameters: [{ name: 'worm', type: 'WormHandle', description: 'Worm' }, { name: 'pool', type: 'table', description: 'Array of weapon ids from the store\'s slots' }, { name: 'count', type: 'int', optional: true, description: 'Number to deal (default 1)' }], returnType: 'table', description: 'Deterministically deals weapons from `pool` using `wa.random`.', example: 'local dealt = inv:deal(worm, { "stock.bazooka", "stock.grenade" }, 2)' },
       { name: 'transfer', kind: 'method', parameters: [{ name: 'from', type: 'WormHandle', description: 'Source worm' }, { name: 'to', type: 'WormHandle', description: 'Destination worm' }, { name: 'opts', type: 'table', optional: true, description: '{ weapons = "all"|string|table, amount = int, mode = "move"|"copy" }' }], returnType: 'table', description: 'Transfers weapons between two worms.', example: 'inv:transfer(killer, victim, { mode = "move" })' },
-      { name: 'apply', kind: 'method', parameters: [{ name: 'worm', type: 'WormHandle', description: 'Worm' }, { name: 'opts', type: 'table', optional: true, description: '{ clear = bool, each = int, weapons = "all"|string|table }' }], returnType: 'void', description: 'Applies virtual inventory contents onto the real WA team ammo row.', example: 'inv:apply(worm, { clear = true, each = 1 })' },
+      { name: 'apply', kind: 'method', parameters: [{ name: 'worm', type: 'WormHandle', description: 'Worm' }, { name: 'opts', type: 'table', optional: true, description: '{ clear = bool, each = int, weapons = "all"|string|table }' }], returnType: 'void', description: 'Applies the store\'s counts to the team ammo row through `worm:ammo`, for the weapons this worm holds. A store slot that names no placed weapon applies nothing.', example: 'inv:apply(worm, { clear = true, each = 1 })' },
     ],
   },
   {
     name: 'MissileEntity',
     description: 'Projectile table passed to `wa.on.missile_frame` callbacks.',
-    syntaxExample: 'wa.on.missile_frame(function(m)\n  if m.weapon == "chilli_bomb" then m.sprite = 0 end\nend)',
+    syntaxExample: 'wa.on.missile_frame(function(m)\n  if m.weapon == "px.chilli_bomb" then m.sprite = 0 end\nend)',
     members: [
       { name: 'id', kind: 'property', returnType: 'int', description: 'Unique body ID shared with actors and objects; consistent across hooks and never reused within a match.' },
       { name: 'class_type', kind: 'property', returnType: 'int', description: 'Engine class type' },
@@ -1926,10 +2215,23 @@ export const BUILTIN_CLASSES: ClassDef[] = [
       { name: 'cm_wind', kind: 'property', returnType: 'int', description: 'CollisionManager base wind (read-only)' },
       { name: 'msg', kind: 'property', returnType: 'int', description: 'Message type in missile_frame' },
       { name: 'phase', kind: 'property', returnType: 'string', description: '"pre" or "post" in missile_frame' },
-      { name: 'weapon', kind: 'property', returnType: 'string | nil', description: 'Firing weapon ID, like "bazooka"' },
+      { name: 'weapon', kind: 'property', returnType: 'string | nil', description: 'Id of the weapon that fired it, like "stock.bazooka" or "px.javelin"' },
       { name: 'is_bit', kind: 'property', returnType: 'bool', description: 'True for a cluster bit (`MISSILE_SHOOT_PELLET`), false for a primary round; read-only and available on frame 0.' },
-      { name: 'sprite', kind: 'variable', returnType: 'int', description: 'Flight sprite ID (writable; set to 0 to hide the stock flight sprite).' },
+      { name: 'sprite', kind: 'variable', returnType: 'int', description: 'Flight sprite ID (writable; set to 0 to hide the stock flight sprite). This is the flight sprite only: WA draws behaviour art (flying sheep, gassing skunk, locked homing, digging) from its own fields, so `m.sprite` does not match those frames.' },
       { name: 'collision_mask', kind: 'variable', returnType: 'int', description: 'Layer collision bitmask (read/write)' },
+      { name: 'action', kind: 'property', returnType: 'string | nil', description: 'The missile\'s own action, read-only: "none", "homing", "standard", "roam", "dig" or "cluster". A cluster bit reports its own action, not its parent weapon\'s. `nil` if the code is unknown.' },
+      { name: 'state', kind: 'property', returnType: 'string | nil', description: 'Read-only phase within `m.action`, or `nil` when the action has none ("none", "standard", "cluster"): "arming"/"locked"/"expired" for homing, walking/airborne/underwater/flying/swimming/falling for roam, diving/digging/done for dig. Distinct from `worm.state`.' },
+      { name: 'homing', kind: 'property', returnType: 'bool | nil', description: 'Homing only: whether the missile is steering this frame. False while arming and once expired.' },
+      { name: 'homing_kind', kind: 'property', returnType: 'string | nil', description: 'Homing only: "lock" or "pigeon". Fixed when the missile was built.' },
+      { name: 'homing_arm_ms', kind: 'property', returnType: 'int | nil', description: 'Homing only: the arm delay still to run, in ms (counts down 20 ms a frame, then 0).' },
+      { name: 'homing_time_ms', kind: 'property', returnType: 'int | nil', description: 'Homing only: the burn time still to run, in ms, once armed.' },
+      { name: 'target_x', kind: 'property', returnType: 'number | nil', description: 'Homing only: the world target point X in px, copied at launch. WA locks onto this point, not a worm.' },
+      { name: 'target_y', kind: 'property', returnType: 'number | nil', description: 'Homing only: the world target point Y in px.' },
+      { name: 'underwater', kind: 'property', returnType: 'bool | nil', description: 'Roam only: whether the animal is in or under water. True before airborne is considered.' },
+      { name: 'roam_gas', kind: 'property', returnType: 'bool | nil', description: 'Roam only: whether it is emitting gas now (stock Skunk carries this on its spawned bit).' },
+      { name: 'roam_gas_delay_ms', kind: 'property', returnType: 'int | nil', description: 'Roam only: the gas start delay still to run, in ms; 0 once gas starts.' },
+      { name: 'dig_ticks', kind: 'property', returnType: 'int | nil', description: 'Dig only: terrain ticks left, 10 while terrain is ahead, down to 0.' },
+      { name: 'dig_sprite', kind: 'property', returnType: 'int | nil', description: 'Dig only: which dig art WA draws this frame, 0 for the dive sprite and 1-3 for the digging frames; `nil` while digging if no world frame is known. The sheet itself comes from the weapon\'s `missile.dig` record.' },
     ],
   },
   {
@@ -1972,7 +2274,7 @@ export const BUILTIN_CLASSES: ClassDef[] = [
       { name: 'box', kind: 'method', parameters: [{ name: 'x', type: 'number', description: 'Centre X in px' }, { name: 'y', type: 'number', description: 'Centre Y in px' }, { name: 'w', type: 'number', description: 'Width in px' }, { name: 'h', type: 'number', description: 'Height in px' }, { name: 'angle', type: 'number', optional: true, description: 'Radians around centre (positive turns clockwise; default 0)' }, { name: 'frame', type: 'int', optional: true, description: 'Frame override for this box' }, { name: 'color', type: 'int', optional: true, description: '0xAARRGGBB colour override for this box' }, { name: 'visibility', type: 'entity', optional: true, description: 'Worm: draw only where that worm is visible' }], returnType: 'void', description: 'Draws a `w` x `h` box centred on `(x, y)`, rotated by `angle` radians using brush defaults. Inside `wa.on.draw` only.', example: 'b:box(x, y, 8, 6, angle)' },
       { name: 'boxes', kind: 'method', parameters: [{ name: 'list', type: 'table', description: 'Flat array: x, y, w, h, angle, frame, color (7 numbers per box)' }, { name: 'count', type: 'int', optional: true, description: 'Boxes to draw (defaults to #list // 7, max 4096)' }, { name: 'visibility', type: 'entity', optional: true, description: 'Worm: draw only where that worm is visible' }], returnType: 'void', description: 'Draws `count` boxes in one call from a flat list of 7 numbers per box (`x, y, w, h, angle, frame, color`). Max 4096. Inside `wa.on.draw` only.', example: 'b:boxes(list, #list // 7)' },
       { name: 'quads', kind: 'method', parameters: [{ name: 'list', type: 'table', description: 'Flat array: x1, y1, x2, y2, x3, y3, x4, y4, frame, color (10 numbers per quad)' }, { name: 'count', type: 'int', optional: true, description: 'Quads to draw (defaults to #list // 10, max 4096)' }, { name: 'visibility', type: 'entity', optional: true, description: 'Worm: draw only where that worm is visible' }], returnType: 'void', description: 'Draws `count` quads in one call from a flat list of 10 numbers per quad (`x1..y4, frame, color`). Max 4096. Inside `wa.on.draw` only.', example: 'b:quads(list, #list // 10)' },
-      { name: 'keep', kind: 'method', parameters: [{ name: 'spec', type: 'table', optional: true, description: '{ on_land = bool } (on_land draws each shape only while land is present at its centre)' }], returnType: 'KeptHandle', description: 'Returns a kept handle that the engine draws every rendered frame with this brush\'s fields, empty until `kept:boxes` or `kept:quads` fills it. `on_land = true` readmits each shape only while land is present at its centre. A brush with `glow` can\'t be kept. Presentation only; any callback.', example: 'local kept = b:keep({ on_land = true })\nkept:boxes(list)' },
+      { name: 'keep', kind: 'method', parameters: [{ name: 'spec', type: 'table', optional: true, description: '{ on_land = bool } (on_land draws each shape only while land is present at its centre)' }], returnType: 'KeptHandle', description: 'Returns a kept handle that the engine draws every rendered frame with this brush\'s fields, empty until `kept:boxes` or `kept:quads` fills it. `on_land = true` readmits each shape only while land is present at its centre. A brush with `glow` can\'t be kept. Visual only; any callback.', example: 'local kept = b:keep({ on_land = true })\nkept:boxes(list)' },
     ],
   },
   {
@@ -1982,8 +2284,8 @@ export const BUILTIN_CLASSES: ClassDef[] = [
     members: [
       { name: 'count', kind: 'property', returnType: 'int', description: 'Boxes or quads currently kept (read-only).' },
       { name: 'visible', kind: 'variable', returnType: 'bool', description: 'Whether this machine draws the kept shapes. Drawing only; any callback.' },
-      { name: 'boxes', kind: 'method', parameters: [{ name: 'list', type: 'table', description: 'Flat array: x, y, w, h, angle, frame, color (7 numbers per box)' }, { name: 'count', type: 'int', optional: true, description: 'Boxes to keep (defaults to #list // 7, max 4096 a call)' }], returnType: 'void', description: 'Replaces what the handle holds with `count` boxes from a flat list of 7 numbers each, drawn with the brush\'s fields every rendered frame. Presentation only.', example: 'kept:boxes(list)' },
-      { name: 'quads', kind: 'method', parameters: [{ name: 'list', type: 'table', description: 'Flat array: x1, y1, x2, y2, x3, y3, x4, y4, frame, color (10 numbers per quad)' }, { name: 'count', type: 'int', optional: true, description: 'Quads to keep (defaults to #list // 10, max 4096 a call)' }], returnType: 'void', description: 'Replaces what the handle holds with `count` quads from a flat list of 10 numbers each, drawn with the brush\'s fields every rendered frame. Presentation only.', example: 'kept:quads(list)' },
+      { name: 'boxes', kind: 'method', parameters: [{ name: 'list', type: 'table', description: 'Flat array: x, y, w, h, angle, frame, color (7 numbers per box)' }, { name: 'count', type: 'int', optional: true, description: 'Boxes to keep (defaults to #list // 7, max 4096 a call)' }], returnType: 'void', description: 'Replaces what the handle holds with `count` boxes from a flat list of 7 numbers each, drawn with the brush\'s fields every rendered frame. Visual only.', example: 'kept:boxes(list)' },
+      { name: 'quads', kind: 'method', parameters: [{ name: 'list', type: 'table', description: 'Flat array: x1, y1, x2, y2, x3, y3, x4, y4, frame, color (10 numbers per quad)' }, { name: 'count', type: 'int', optional: true, description: 'Quads to keep (defaults to #list // 10, max 4096 a call)' }], returnType: 'void', description: 'Replaces what the handle holds with `count` quads from a flat list of 10 numbers each, drawn with the brush\'s fields every rendered frame. Visual only.', example: 'kept:quads(list)' },
       { name: 'clear', kind: 'method', parameters: [], returnType: 'void', description: 'Removes the kept shapes, keeping the handle.', example: 'kept:clear()' },
       { name: 'remove', kind: 'method', parameters: [], returnType: 'void', description: 'Removes the handle; later calls draw nothing.', example: 'kept:remove()' },
     ],
@@ -2001,8 +2303,8 @@ export const BUILTIN_CLASSES: ClassDef[] = [
     description: 'Global ambient sound returned by `wa.sound.ambient`.',
     syntaxExample: 'local rain = wa.sound.ambient({ path = "sounds/rain.wav", volume = 0.6 })\\nrain:stop({ fade_ms = 1500 })',
     members: [
-      { name: 'set', kind: 'method', parameters: [{ name: 'spec', type: 'table', description: '{ volume = 1, fade_ms = 0 } (volume 0..1; fade_ms 0..60000)' }], returnType: 'void', description: 'Fades the ambient sound to `volume` over `fade_ms`; omitting `volume` does nothing. Presentation only; safe in any callback.', example: 'rain:set({ volume = 0.3, fade_ms = 800 })' },
-      { name: 'stop', kind: 'method', parameters: [{ name: 'spec', type: 'table', optional: true, description: '{ fade_ms = 0 } (0..60000)' }], returnType: 'void', description: 'Fades out and stops the ambient sound (or stops immediately without `fade_ms`). Presentation only; safe in any callback.', example: 'rain:stop({ fade_ms = 1500 })' },
+      { name: 'set', kind: 'method', parameters: [{ name: 'spec', type: 'table', description: '{ volume = 1, fade_ms = 0 } (volume 0..1; fade_ms 0..60000)' }], returnType: 'void', description: 'Fades the ambient sound to `volume` over `fade_ms`; omitting `volume` does nothing. Visual only; safe in any callback.', example: 'rain:set({ volume = 0.3, fade_ms = 800 })' },
+      { name: 'stop', kind: 'method', parameters: [{ name: 'spec', type: 'table', optional: true, description: '{ fade_ms = 0 } (0..60000)' }], returnType: 'void', description: 'Fades out and stops the ambient sound (or stops immediately without `fade_ms`). Visual only; safe in any callback.', example: 'rain:stop({ fade_ms = 1500 })' },
     ],
   },
   {
@@ -2010,8 +2312,8 @@ export const BUILTIN_CLASSES: ClassDef[] = [
     description: 'Body-following looped sound returned by `wa.sound.loop`.',
     syntaxExample: 'local hum = wa.sound.loop(worm, "sounds/hum.wav", { volume = 0.8 })\\nhum:set({ pitch = 1.2 })\\nhum:stop({ fade_ms = 500 })',
     members: [
-      { name: 'set', kind: 'method', parameters: [{ name: 'spec', type: 'table', description: '{ volume = 0..1, pitch = 0.25..4, fade_ms = 0..60000 } (either volume or pitch, or both)' }], returnType: 'void', description: 'Glides to a new volume and pitch over `fade_ms`; either or both. Presentation only; any callback.', example: 'hum:set({ volume = 0.4, pitch = 1.5, fade_ms = 300 })' },
-      { name: 'stop', kind: 'method', parameters: [{ name: 'spec', type: 'table', optional: true, description: '{ fade_ms = 0 } (0..60000)' }], returnType: 'void', description: 'Fades out and stops the loop. The loop also ends when its target is freed. Presentation only; any callback.', example: 'hum:stop({ fade_ms = 500 })' },
+      { name: 'set', kind: 'method', parameters: [{ name: 'spec', type: 'table', description: '{ volume = 0..1, pitch = 0.25..4, fade_ms = 0..60000 } (either volume or pitch, or both)' }], returnType: 'void', description: 'Glides to a new volume and pitch over `fade_ms`; either or both. Visual only; any callback.', example: 'hum:set({ volume = 0.4, pitch = 1.5, fade_ms = 300 })' },
+      { name: 'stop', kind: 'method', parameters: [{ name: 'spec', type: 'table', optional: true, description: '{ fade_ms = 0 } (0..60000)' }], returnType: 'void', description: 'Fades out and stops the loop. The loop also ends when its target is freed. Visual only; any callback.', example: 'hum:stop({ fade_ms = 500 })' },
     ],
   },
   {
@@ -2068,7 +2370,7 @@ export const WA_WEAPON_TABLE: Record<string, WeaponPropertyInfo> = {
   glow_sprite: { name: 'Glow Sprite ID', category: 'Flight', description: 'Glow visual sprite identifier' },
   glow_time: { name: 'Glow Time', category: 'Flight', description: 'Glow effect duration', unit: 'ms' },
   space_control: { name: 'Space Key Control', category: 'Flight', description: 'Space key mid-flight control' },
-  missile_type: { name: 'Body Type', category: 'Flight', description: 'Missile/body movement classification (1 homing, 2 standard, 3 sheep, 5 cluster)' },
+  missile_type: { name: 'Body Type', category: 'Flight', description: 'Missile/body movement classification (0 none, 1 homing, 2 standard, 3 sheep/roam, 4 dig, 5 cluster). Cluster bits keep their parent\'s body type; read `m.action` for what a bit is actually doing.' },
   render_size: { name: 'Render Size', category: 'Flight', description: 'Render scale dimension' },
 
   // Explosion

@@ -332,17 +332,56 @@ engine itself, so test for them before calling on an older DLL.
   only) to draw over the worms' labels as well as the world, and a `sprite`
   may name a stock sprite once a component lists it in
   `wa.assets.load{ wa_sprites }`.
+- KeySync, the full keyboard through the lockstep: `wa.keys.watch(key_or_list)`
+  declares the keys a pack needs while it installs (an error in simulation or
+  after the set locks); `wa.keys.pressed(key)` reads the active turn's
+  synchronized state and `wa.keys.pressed_now(key)` its one-frame rising edge.
+  A key name, a Win32 virtual-key code 0..255, or a sequence of either. Reserved:
+  Escape, Print Screen, the Windows keys, Sleep, and the three primary mouse
+  buttons. An unwatched key reads false and warns once. These are two separate
+  surfaces: this one is the raw keyboard, `wa.world.keys()` keeps the fifteen
+  stock fields.
+- Action keys, for input a player may want to move off the key the pack
+  assumed: `[[components.keys]]` in `mod.toml` (`key`, `label`, optional
+  `description`, `default`) declares up to 256 actions a match, and the install
+  parameter reads them with `ctx.key(name)`, `ctx.key_now(name)` and
+  `ctx.key_label(name)`. Each machine binds its own physical key on the loader's
+  Keybinds page (or `[keys."<component>"]` in `wormbench.toml`), so a rebind
+  stays local: the slots travel the lockstep, the key does not. `ctx.key_label`
+  is for HUD text only. An undeclared name is an error.
+- KeySync and the action keys share the wire budget (4 dirty 32-key banks a
+  frame) and the replay: a match that watches keys or declares actions writes a
+  format v8 trailer with `keys` and `acts` sections, where a match with neither
+  still writes v7, and a v2-v7 replay plays unchanged. An action recorded under
+  a name this match does not declare stops playback instead of desyncing.
+- With `wkRemapKeys.dll` loaded, a physical key claimed in `RemapKeys.ini` is
+  polled as up for both `wa.keys` and the action keys, so a watched key can be
+  accepted and then read false for the whole match. The editor does not model
+  the ini; a pack can only document the behaviour.
+- Missile states on `wa.on.missile_frame` (`game::missile_state`): the read-only
+  `m.action` ("none", "homing", "standard", "roam", "dig", "cluster") is the
+  missile's own action, read from WA's `MISSILE_ACTION` (`+0x330`), so a cluster
+  bit reports its own rather than its parent weapon's type. `m.state` is the
+  phase inside that action and nil where the action has none: "arming"/"locked"/
+  "expired" for homing, "walking"/"airborne"/"underwater"/"flying"/"swimming"/
+  "falling" for roam, "diving"/"digging"/"done" for dig. Each action also adds
+  `m.homing`, `m.homing_kind`, `m.homing_arm_ms`, `m.homing_time_ms`,
+  `m.target_x`/`m.target_y`, `m.underwater`, `m.roam_gas`,
+  `m.roam_gas_delay_ms`, `m.dig_ticks` and `m.dig_sprite`, and those are nil
+  outside their action. This is a different kind of state from `worm.state`:
+  WA has no single missile state word, so these are derived from each action's
+  own fields. `m.sprite` stays the flight sprite only.
 
 ## Generated contract in 1.0
 
 The editor and both Rust checkers pin these values. The counts also include the
 verbs and handle classes added by the post-1.0 `next-dll` builds (the map
-namespace, missile contacts, kept draws and the HUD band), so they can be higher
-than the 1.0 release's own tables:
+namespace, missile contacts, kept draws, the HUD band and KeySync's `wa.keys`),
+so they can be higher than the 1.0 release's own tables:
 
 | Name | Count |
 |---|---:|
-| `WA_FUNCTIONS` | 149 |
+| `WA_FUNCTIONS` | 155 |
 | `HANDLE_CLASSES` | 17 |
 | `RECEIVERS` | 17 |
 | `LOOP_ELEMENT` | 8 |

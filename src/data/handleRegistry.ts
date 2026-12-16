@@ -170,7 +170,7 @@ export const RECEIVER_REGISTRY: ReceiverRow[] = [
     diagnose: [],
     className: 'MissileEntity',
     rule: 'missile-api',
-    note: 'In-flight missile tables provide properties: id, weapon, sprite, collision_mask, x, y, vx, vy, damp, wind_scale, gravity_scale',
+    note: 'In-flight missile tables provide properties: id, weapon, sprite, collision_mask, x, y, vx, vy, damp, wind_scale, gravity_scale, and the read-only behaviour labels action and state (homing/roam/dig then add homing, homing_kind, homing_arm_ms, homing_time_ms, target_x, target_y, underwater, roam_gas, roam_gas_delay_ms, dig_ticks, dig_sprite)',
   },
   {
     // Free fog light (0.9.4): `local light = wa.fog.light{...}`.

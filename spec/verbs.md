@@ -1019,6 +1019,8 @@ Units: frames
 
 The synced keys: left, right, up, down, jump, shift, q, space, ctrl, `plus_key`, `minus_key`, alt, `pause_key`, tab, digit. None is held while the chat box or the Esc menu is open, or WA isn't the window in front.
 
+This fixed fifteen-field table is not `wa.keys`, which synchronizes any key a pack declares; and for input a player may want to rebind, declare a `[[components.keys]]` action and read `ctx.key` instead of naming a physical key.
+
 ### `wa.world.networked`
 
 `wa.world.networked()`
@@ -1084,6 +1086,109 @@ Units: px
 The objects an arc can strike within a radius.
 
 Units: px
+
+### `wa.keys.watch`
+
+`wa.keys.watch(key_or_list)`
+
+Declares the keys a pack needs synchronized, and returns nothing. Call it while the pack installs: in `install(ctx)`, in a module's own chunk, or in an actor's `on()`. In simulation, or after the match locks the set, it raises `wa.keys.watch: only while a pack installs`. The engine unites every pack's declarations and locks them before the first turn, so a key nobody declared cannot be read mid-match.
+
+It takes a key name, a Win32 virtual-key code 0..255, or a sequence of either. A table is read as a sequence (`1..n`); nested tables are errors, not flattened.
+
+Names are case-insensitive and trimmed:
+
+- `a`-`z`, one letter only; and `0`-`9`, one character only, for the top-row digits
+- `f1`-`f24`
+- `numpad0`-`numpad9` (or `num0`-`num9`), `numpad*`, `numpad+`, `numpad-`, `numpad.`, `numpad/`, and the bare `multiply`, `add`, `subtract`, `decimal`, `divide`
+- `left`, `up`, `right`, `down`, `home`, `end`, `pageup`/`pgup`/`prior`, `pagedown`/`pgdn`/`next`, `insert`/`ins`, `delete`/`del`
+- `backspace`/`back`, `tab`, `enter`/`return`, `space`/`spacebar`, `pause`, `capslock`/`caps`, `numlock`, `scrolllock`/`scroll`
+- `shift`, `ctrl`/`control`, `alt`/`menu`, and the one-sided `lshift`, `rshift`, `lctrl`/`lcontrol`, `rctrl`/`rcontrol`, `lalt`/`lmenu`, `ralt`/`rmenu`
+- `mb3`/`middle`/`mbutton`, `mb4`/`xbutton1`, `mb5`/`xbutton2`
+- the punctuation names `semicolon`, `plus`/`equals`, `comma`, `minus`, `period`, `slash`, `grave`/`tilde`, `lbracket`, `backslash`, `rbracket`, `quote`, or the character itself (`;`, `=`, `,`, `-`, `.`, `/`, `` ` ``, `[`, `\`, `]`, `'`)
+
+Codes are accepted as a number 0..255, or as a string prefixed `#` for decimal or `0x` for hex (`"#75"`, `"0x4B"`). Careful: a string of one digit is a key and two or more digits is a decimal code, so `"75"` is `0x4B` and `"16"` is Shift. Prefer the integer.
+
+Reserved and refused, by name or by code: `0x00`, the three primary mouse buttons `0x01`-`0x03` (pointer sync carries those), Escape `0x1B` (so `esc` parses but is refused), Print Screen `0x2C`, the Windows keys `0x5B`/`0x5C`, and Sleep `0x5F`. An unknown name raises `wa.keys.watch: unknown key name '...'`; a reserved one raises `wa.keys.watch: key 'esc' (0x1b) is reserved and cannot be watched`.
+
+Loading `wkRemapKeys.dll` claims physical keys in `RemapKeys.ini`: such a key is still accepted, but it reads false for the whole match.
+
+Also: `key_or_list`
+
+### `wa.keys.pressed`
+
+`wa.keys.pressed(key)`
+
+Whether the key is held for the active turn's controlling player, synchronized across every machine. This is not this machine's keyboard (`wa.hud.key`) and not the fifteen stock fields (`wa.world.keys()`).
+
+A key held across a turn change stays suppressed until it is released and pressed again, so it never fires on the first frame of the next turn. Keys release while the chat box or the Esc menu is open, or while WA is not the window in front.
+
+A key the pack never declared reads false and warns once per key per match in `wkLua.log`: `WARN wa.keys.pressed: key 'q' (0x51) is not watched; call wa.keys.watch(...) at pack load (returning false)`. It does not raise, so a forgotten `watch` call is quiet rather than a crash.
+
+Simulation callbacks only.
+
+Also: `pressed`
+
+### `wa.keys.pressed_now`
+
+`wa.keys.pressed_now(key)`
+
+Whether the key went down on this simulation frame. True for exactly one frame per press, synchronized across machines; a tap and release inside one frame still counts. Declare the key with `wa.keys.watch` like `wa.keys.pressed`, whose unwatched-key warning it shares.
+
+A rising edge belongs to the frame it happened in: read it from a simulation callback, not from a callback that runs after the frame has already advanced.
+
+Simulation callbacks only.
+
+Also: `pressed_now`
+
+### `ctx.key`
+
+`ctx.key(name)`
+
+Whether the active turn's player holds one of this component's declared actions. `name` is the `key` of a `[[components.keys]]` entry in the component's `mod.toml`:
+
+```toml
+[[components.keys]]
+key = "dash"
+label = "Dash"
+default = "shift"
+```
+
+Each player binds their own physical key to it, on the loader's Keybinds page or by hand in `WormBench/wormbench.toml`:
+
+```toml
+[keys."px.helicopter"]
+dash = 0x4B
+```
+
+so the physical key stays on the machine that pressed it while the action itself travels the lockstep: a rebind never desyncs a match, and one player's binding never leaks into a profile or a replay. Prefer this over `wa.keys` for anything a player might want to move: a raw key name assumes a layout, an action does not.
+
+An undeclared name is an error, not false. A match may declare at most 256 actions across its components.
+
+Simulation callbacks only.
+
+Also: `ctx.key`, `key`
+
+### `ctx.key_now`
+
+`ctx.key_now(name)`
+
+Whether one of this component's declared actions went down on this simulation frame; the edge counterpart of `ctx.key`, with the same declaration and binding rules. A one-frame edge, so read it from a simulation callback.
+
+Simulation callbacks only.
+
+Also: `ctx.key_now`, `key_now`
+
+### `ctx.key_label`
+
+`ctx.key_label(name)`
+
+This machine's key name for a declared action, as text: the player's binding from `wormbench.toml`, else the declared `default`, formatted the way the loader shows it (`Shift`, `F13`, `0x4B`).
+
+It is per machine, so use it for HUD and help text only and never branch simulation logic on it; that is what `ctx.key` is for. A HUD label can read `ctx.key_label("dash")` inside `wa.on.hud`, but the `ctx` table itself is the install parameter, so keep the name you need.
+
+HUD callbacks only (for display).
+
+Also: `ctx.key_label`, `key_label`
 
 ### `wa.magnetism.field`
 
@@ -1238,6 +1343,16 @@ On WA's messages to worms. Name the messages you need in msgs: the engine skips 
 `wa.on.missile_frame(fn, { weapons, phase })`
 
 For every WA missile, each frame. Name the weapons whose missiles you need in `weapons` and `"pre"` or `"post"` in `phase`: the engine skips Lua for the rest. `m.is_bit` is read-only: true for a cluster bit, false for a primary round, available on frame 0.
+
+Two read-only labels say what the missile is doing: `m.action` is the missile's own action, "none", "homing", "standard", "roam", "dig" or "cluster" (a cluster bit reports its own, not its parent weapon's), and `m.state` is the phase within that action. WA has no single missile state word, so these are derived per action and `m.state` is nil for "none", "standard" and "cluster". They are not `worm.state`: a worm has "walking" and "falling" too, so read `m.action` beside `m.state` and never treat one as the other. Each action adds its own fields, nil outside it:
+
+- "homing": `m.state` is "arming", "locked" or "expired". Also `m.homing` (steering this frame), `m.homing_kind` ("lock" or "pigeon"), `m.homing_arm_ms` and `m.homing_time_ms` (ms still to run), and `m.target_x`/`m.target_y` (the world point WA locks onto, in px, not a worm).
+- "roam": `m.state` is "walking", "airborne", "underwater", "flying", "swimming" or "falling". Also `m.underwater`, `m.roam_gas` and `m.roam_gas_delay_ms`.
+- "dig": `m.state` is "diving", "digging" or "done". Also `m.dig_ticks` and `m.dig_sprite` (0 is the dive sprite, 1-3 the digging frames, nil while digging with no world frame).
+
+`m.sprite` is the flight sprite only: WA draws a flying sheep, a gassing skunk, a locked homing missile and a digging missile from its own fields, so `m.sprite` does not match on those frames.
+
+Also: `m.id`, `m.weapon`, `m.phase`, `m.msg`, `m.collision_mask`, `m.is_bit`, `m.x`/`m.y`/`m.vx`/`m.vy`. The pigeon's turn has no field: infer it from the velocity change while `m.action == "homing"` and `m.homing_kind == "pigeon"`.
 
 ### `wa.on.missile_contact`
 

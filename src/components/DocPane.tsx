@@ -2,8 +2,11 @@ import React from 'react';
 import { BookOpen, Copy, Check, Plus, Code2, ArrowRight, FolderOpen, Link2 } from 'lucide-react';
 import { ClassDef, EnumDef, FunctionDef, MemberDef, VariableDef } from '../types/wormbench';
 import { TableFields } from './TableFields';
-import type { TableDoc } from '../data/tableDocs';
+import type { TableDoc, TableField } from '../data/tableDocs';
+import { isTomlCard } from '../data/tomlDocs';
 import { docSnippetFor } from '../data/docSnippets';
+import { resolveRunContextInfo, RUN_CONTEXT_META } from '../data/apiContexts';
+import { crossReferencesForFunction } from '../services/apiCrossRefs';
 import type { AppSurfaces } from '../services/appTheme';
 
 /**
@@ -48,6 +51,7 @@ interface DocPaneProps {
   selectedItem: any;
   onInsertCode: (snippet: string) => void;
   onLoadTemplate?: (templateId: string) => void;
+  onSelectItem?: (type: string, item: any) => void;
   isLight?: boolean;
   surface?: AppSurfaces;
 }
@@ -56,6 +60,7 @@ export const DocPane: React.FC<DocPaneProps> = ({
   selectedItem,
   onInsertCode,
   onLoadTemplate,
+  onSelectItem,
   isLight = false,
   surface,
 }) => {
@@ -78,23 +83,38 @@ export const DocPane: React.FC<DocPaneProps> = ({
 
   // Determine what type of item it is
   const isTableDoc = (selectedItem as TableDoc)?.tableDoc === true;
-  const isClass = 'members' in selectedItem;
-  const isEnum = 'values' in selectedItem;
-  const isFunc = 'parameters' in selectedItem && !isClass;
-  const isVar = 'scope' in selectedItem || 'type' in selectedItem;
-  const isMod = 'replacesSlot' in selectedItem;
-  const isModItem = selectedItem.name && selectedItem.name.includes(':');
+  // A mod.toml key: rendered by its own card below, and none of the API
+  // detections apply to it, since it carries no name/parameters/values.
+  const tomlCard = isTomlCard(selectedItem) ? selectedItem : null;
+  const isClass = !tomlCard && 'members' in selectedItem;
+  const isEnum = !tomlCard && 'values' in selectedItem;
+  const isFunc = !tomlCard && 'parameters' in selectedItem && !isClass;
+  const crossRefs = isFunc ? crossReferencesForFunction(selectedItem as FunctionDef) : [];
+  const isVar = !tomlCard && ('scope' in selectedItem || 'type' in selectedItem);
+  const isMod = !tomlCard && 'replacesSlot' in selectedItem;
+  const isModItem = !tomlCard && selectedItem.name && selectedItem.name.includes(':');
 
   const activeMember: MemberDef | undefined = selectedItem.activeMember;
 
   // Keys line up with DOC_SNIPPETS: `LuaActor:move`, `wa.on.hurt`, or a class
   // name for the class card. A table doc has no name, so it uses its id.
-  const docKey = activeMember
+  const docKey = tomlCard
+    ? ''
+    : activeMember
     ? `${selectedItem.name}${activeMember.kind === 'method' ? ':' : '.'}${activeMember.name}`
     : isTableDoc
       ? `table:${(selectedItem as TableDoc).id}`
       : selectedItem.name || '';
   const snippet = docSnippetFor(docKey);
+
+  const showRunContext = !isTableDoc && !tomlCard && !isEnum && !isMod && !isModItem;
+  const runContextInfo = showRunContext
+    ? resolveRunContextInfo(
+        activeMember ? `${selectedItem.name}.${activeMember.name}` : selectedItem.name || '',
+        activeMember?.runContext ?? selectedItem.runContext,
+        activeMember?.runContextNote ?? selectedItem.runContextNote
+      )
+    : null;
 
   const getSignature = () => {
     if (isTableDoc) {
@@ -130,6 +150,7 @@ export const DocPane: React.FC<DocPaneProps> = ({
     if (isMod) {
       return `Mod: ${selectedItem.name} (${selectedItem.id})`;
     }
+    if (tomlCard) return `${tomlCard.field.name} in mod.toml`;
     return selectedItem.name || 'Symbol';
   };
 
@@ -140,11 +161,16 @@ export const DocPane: React.FC<DocPaneProps> = ({
     // A table doc carries `summary`, not `description`: it describes a shape,
     // not an engine component, so the generic tagline would be a lie.
     (isTableDoc ? (selectedItem as TableDoc).summary : '') ||
+    (tomlCard ? tomlCard.field.description : '') ||
     'WormBench engine component for Worms Armageddon modding.';
   const exampleCode =
     activeMember?.example ||
     selectedItem.example ||
-    (!isTableDoc && isFunc ? `${signature}\n` : !isTableDoc && isVar ? `local val = ${selectedItem.name}\n` : '');
+    (!isTableDoc && !tomlCard && isFunc
+      ? `${signature}\n`
+      : !isTableDoc && !tomlCard && isVar
+        ? `local val = ${selectedItem.name}\n`
+        : '');
   // The Insert button and the preview both show the complete block. `example`
   // remains the short signature/usage line used by the existing docs and the
   // checker tests; the full snippet is documentation-only.
@@ -192,7 +218,7 @@ export const DocPane: React.FC<DocPaneProps> = ({
         <div className="flex items-center gap-1.5 truncate">
           <Code2 className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
           <span className={`font-semibold text-[13px] truncate ${isLight ? 'text-slate-900' : 'text-[#e3edf7]'}`}>
-            {activeMember ? formatMemberTitle(selectedItem.name, activeMember) : selectedItem.name}
+            {activeMember ? formatMemberTitle(selectedItem.name, activeMember) : tomlCard ? `` : selectedItem.name}
           </span>
           {activeMember?.isCustom && (
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-600 border border-amber-500/30">
@@ -277,6 +303,61 @@ export const DocPane: React.FC<DocPaneProps> = ({
           </span>
         </div>
 
+        {/* Execution Context ("Where can this run?") */}
+        {runContextInfo && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className={`text-[10px] font-semibold uppercase tracking-wide ${isLight ? 'text-slate-500' : 'text-[#6e7e91]'}`}>
+              Runs in:
+            </span>
+            {runContextInfo.contexts.map((ctxId) => {
+              const meta = RUN_CONTEXT_META[ctxId];
+              return (
+                <span
+                  key={ctxId}
+                  title={meta.summary}
+                  className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${
+                    isLight ? meta.lightBadge : meta.darkBadge
+                  }`}
+                >
+                  {meta.label}
+                </span>
+              );
+            })}
+            {runContextInfo.note && (
+              <span className={`text-[11px] ${isLight ? 'text-slate-600' : 'text-[#8ea1b8]'}`}>
+                — {runContextInfo.note}
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Cross-links to the spec table, class, or enum vocabulary that
+            belongs to this verb, so the card is not a dead end. */}
+        {crossRefs.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className={`text-[10px] font-semibold uppercase tracking-wide ${isLight ? 'text-slate-500' : 'text-[#6e7e91]'}`}>
+              See also:
+            </span>
+            {crossRefs.map((ref) => (
+              <button
+                key={`${ref.kind}:${ref.title}`}
+                type="button"
+                onClick={() => onSelectItem?.(ref.kind, ref.item)}
+                title={`Open ${ref.kind}: ${ref.title}`}
+                className={`text-[10px] px-1.5 py-0.5 rounded border font-medium flex items-center gap-1 transition-colors ${
+                  isLight
+                    ? 'bg-teal-50 text-teal-700 border-teal-200 hover:bg-teal-100'
+                    : 'bg-teal-500/10 text-teal-300 border-teal-500/30 hover:bg-teal-500/20'
+                }`}
+              >
+                <span className="opacity-60">{ref.label}</span>
+                <span>{ref.title}</span>
+                <ArrowRight className="w-2.5 h-2.5" />
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Description */}
         <p
           onClick={() => copyContent(description, 'description')}
@@ -354,6 +435,141 @@ export const DocPane: React.FC<DocPaneProps> = ({
                 <TableFields fields={(selectedItem as TableDoc).fields} isLight={isLight} />
               </div>
             </div>
+          </>
+        )}
+
+        {/* mod.toml key documentation. Shown while a manifest is open, in
+            place of the API tree's cards; read-only, so no Insert button. */}
+        {tomlCard && (
+          <>
+            <div className="flex items-baseline gap-1.5 flex-wrap">
+              <span className={`text-[12px] font-semibold ${isLight ? 'text-teal-800' : 'text-teal-300'}`}>
+                {tomlCard.field.title ?? tomlCard.field.name}
+              </span>
+              <span className={`text-[10px] font-mono ${isLight ? 'text-slate-500' : 'text-[#66788c]'}`}>
+                {tomlCard.field.name}
+              </span>
+              {tomlCard.field.required && (
+                <span
+                  className={`text-[9px] px-1 rounded border ${
+                    isLight
+                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      : 'bg-rose-500/10 text-rose-300 border-rose-500/30'
+                  }`}
+                >
+                  required
+                </span>
+              )}
+              {tomlCard.field.fallback && (
+                <span className={`text-[10px] ${isLight ? 'text-slate-500' : 'text-[#66788c]'}`}>
+                  defaults to <code className="font-mono">{tomlCard.field.fallback}</code>
+                </span>
+              )}
+            </div>
+
+            <p className={`leading-relaxed ${isLight ? 'text-slate-700' : 'text-[#c3d0de]'}`}>
+              {tomlCard.field.description}
+            </p>
+
+            {tomlCard.field.values && (
+              <div className="space-y-1">
+                {tomlCard.field.values.map(([value, meaning]) => (
+                  <div key={value} className="flex items-start gap-1.5">
+                    <span
+                      className={`text-[10px] font-mono px-1.5 py-0.5 rounded border shrink-0 ${
+                        isLight
+                          ? 'bg-sky-50 text-sky-800 border-sky-200'
+                          : 'bg-sky-500/10 text-sky-300 border-sky-500/30'
+                      }`}
+                    >
+                      {value}
+                    </span>
+                    <span className={`text-[11px] ${isLight ? 'text-slate-600' : 'text-[#a9b8c9]'}`}>{meaning}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <span
+                className={`text-[10.5px] font-semibold tracking-wider uppercase ${
+                  isLight ? 'text-slate-500' : 'text-[#637488]'
+                }`}
+              >
+                In {tomlCard.sectionTitle}
+              </span>
+              <div className="flex flex-wrap items-center gap-1">
+                <span
+                  className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
+                    isLight
+                      ? 'bg-teal-50 text-teal-700 border-teal-200'
+                      : 'bg-teal-500/10 text-teal-300 border-teal-500/30'
+                  }`}
+                >
+                  {tomlCard.heading}
+                </span>
+                {tomlCard.field.type && (
+                  <span className={`text-[10px] font-mono ${isLight ? 'text-slate-600' : 'text-[#8b9cb0]'}`}>
+                    {tomlCard.field.type}
+                  </span>
+                )}
+              </div>
+              <div className={`flex items-start gap-1 text-[10.5px] ${isLight ? 'text-slate-500' : 'text-[#66788c]'}`}>
+                <Link2 className="w-3 h-3 mt-0.5 shrink-0" />
+                <span>{tomlCard.field.source}</span>
+              </div>
+            </div>
+
+            {tomlCard.field.example && (
+              <div className="space-y-1">
+                <span
+                  className={`text-[10.5px] font-semibold tracking-wider uppercase ${
+                    isLight ? 'text-slate-500' : 'text-[#637488]'
+                  }`}
+                >
+                  Writes in TOML
+                </span>
+                <pre
+                  className={`rounded border p-2 overflow-x-auto font-mono text-[10.5px] leading-snug ${
+                    isLight ? 'bg-white border-slate-200 text-slate-800' : 'bg-[#171a20] border-[#262c35] text-[#d4e0ec]'
+                  }`}
+                >
+                  {tomlCard.field.example}
+                </pre>
+              </div>
+            )}
+
+            {tomlCard.field.children && tomlCard.field.children.length > 0 && (
+              <div className="mt-2 space-y-1">
+                <span
+                  className={`text-[10.5px] font-semibold tracking-wider uppercase ${
+                    isLight ? 'text-slate-500' : 'text-[#637488]'
+                  }`}
+                >
+                  Sub-keys ({tomlCard.field.children.length})
+                </span>
+                <div
+                  className={`border rounded p-1 max-h-[22rem] overflow-y-auto ${
+                    isLight ? 'border-slate-200 bg-white' : 'border-[#262c35] bg-[#171a20]'
+                  }`}
+                >
+                  <TableFields
+                    fields={tomlCard.field.children.map((c) => ({
+                      name: c.name,
+                      // TableFields has no `array`/`inline` kinds; both read as
+                      // `table` there, which is how they are shown anyway.
+                      kind: (c.kind === 'array' || c.kind === 'inline'
+                        ? 'table'
+                        : c.kind) as TableField['kind'],
+                      type: c.type,
+                      required: c.required,
+                      description: c.description,
+                    }))}
+                    isLight={isLight}
+                  />
+                </div>
+              </div>
+            )}
           </>
         )}
 
@@ -511,3 +727,6 @@ export const DocPane: React.FC<DocPaneProps> = ({
     </div>
   );
 };
+
+
+
