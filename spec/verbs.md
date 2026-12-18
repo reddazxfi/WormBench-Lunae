@@ -2,7 +2,7 @@
 
 Every `wa` function, handle method, event and data field a pack can use, by area. It replaces the capabilities page.
 
-WormBench 1.0.0 · `api_version = 5` · updated 2026-11-27.
+WormBench 1.0.0 · `api_version = 5` · updated 2026-12-18.
 
 Lua speaks pixels: positions and sizes in pixels, speeds in pixels per frame, with fractions. The engine converts to WA's 16.16 once.
 
@@ -407,7 +407,7 @@ Also: `worm.x`, `worm.y`, `worm.vx`, `worm.vy`, `worm.facing`, `worm.visible`, `
 
 `Worm fields (read only)`
 
-id, team, alliance, `ammo_group`, hp, kind, weapon (its id), turn, name, aim, `aim_target` (since 0.9.81: the aim the shot uses, which aim eases toward, in [`worm:input`](#worminput)'s degrees), aiming, click (since 0.9.9: the click the cursor is up for on this turn's worm, "girder", "strike", "teleport" or "homing"; `nil` with no cursor up), target (since 0.9.9: { x, y }, the point the worm's last click marked), drilling, poisoned (true while WA draws the worm green for its poison; Core utilities' Worm glow turns its glow green then), state (standing, walking, ready, charging, prefiring, firing, fired, punching, drilling, kamikaze, teleporting, `rope_firing`, `torching`, `after_rope`, `getting_up`, jetpacking, parachuting, `falling`, roping, bungee, tumbling, frozen, `jump_prepare`, jumping, `jump_falling`, blasted, hit, skimming, and its death: dying, drowning, dead; `nil` for any other WA state; packs test names, never numbers), `state_id` / `state_label` (diagnostics builds only, for logs), keys, taken.
+id, team, alliance, `ammo_group`, hp, kind, weapon (its id), turn, name, aim, `aim_target` (since 0.9.81: the aim the shot uses, which aim eases toward, in [`worm:input`](#worminput)'s degrees), aiming, click (since 0.9.9: the click the cursor is up for on this turn's worm, "girder", "strike", "teleport" or "homing"; `nil` with no cursor up; for a computer team it names the click whenever its weapon needs the cursor, so a pack playing that turn can mark its target), target (since 0.9.9: { x, y }, the point the worm's last click marked), drilling, poisoned (true while WA draws the worm green for its poison; Core utilities' Worm glow turns its glow green then), state (standing, walking, ready, charging, prefiring, firing, fired, punching, drilling, kamikaze, teleporting, `rope_firing`, `torching`, `after_rope`, `getting_up`, jetpacking, parachuting, `falling`, roping, bungee, tumbling, frozen, `jump_prepare`, jumping, `jump_falling`, blasted, hit, skimming, and its death: dying, drowning, dead; `nil` for any other WA state; packs test names, never numbers), `state_id` / `state_label` (diagnostics builds only, for logs), keys, taken.
 
 Units: aim 0 (down) to 1 (up); `aim_target` degrees, -90 (down) to 90 (up), 0 level, relative to facing
 
@@ -437,6 +437,12 @@ A native gas exposure: WA checks immunity, adds the dose and takes its nonlethal
 
 Units: amount 1..1000
 
+### `worm:cure`
+
+`worm:cure{ animation = true }`
+
+Clears the worm's poison as WA's health crate does: the dose, the alliances it is immune to this turn, and the poison already taken this turn. Changes no health. `animation = true` also plays the crate's cure look, only for a poisoned worm that is standing. Returns whether the worm was poisoned. Simulation callbacks only. Post-1.0 DLL builds only.
+
 ### `worm:reduce_health`
 
 `worm:reduce_health(amount)`
@@ -447,9 +453,9 @@ Units: HP 0..10000
 
 ### `worm:equip`
 
-`worm:equip(weapon)`
+`worm:equip(weapon)` / `worm:equip(weapon, { instant = false })`
 
-Selects a placed weapon, by its id, as the player's own selection does: WA's fire key then fires it, under WA's rules. With no ammo the team gets one shot, taken back at the end of the turn if it wasn't fired. Returns the ammo held, or 0 when WA refuses the selection (in the middle of a use). Since 0.9.82; before, it armed the weapon outside WA's rules.
+Selects a placed weapon, by its id, as the player's own selection does: WA's fire key then fires it, under WA's rules. With no ammo the team gets one shot, taken back at the end of the turn if it wasn't fired. Returns the ammo held, or 0 when WA refuses the selection (in the middle of a use). `instant = false` picks as the weapon panel does: the name shows and a ready worm stands down, so the last weapon is put away and this one taken out; the default selects as WA's re-select after a shot does. Since 0.9.82; before, it armed the weapon outside WA's rules.
 
 ### `worm:hit`
 
@@ -533,7 +539,7 @@ WA's own action of a weapon, performed by the worm now without firing it: no amm
 
 `worm:warp{ x, y, vx, vy, facing }`
 
-Moves the worm at once.
+Moves the worm at once. A walking worm always goes through WA's SetState into falling, and a standing or roping worm given a speed does too, so WA cannot put it back at its old x.
 
 Units: position px · speed px/frame
 
@@ -871,7 +877,7 @@ Units: px/frame
 
 `object:remove()`
 
-Frees a missile, arrow, mine or oil drum without a blast: a drum goes with no fires and no [`wa.on.oil_explode.`](#waonoil_explode) Returns whether it did. Simulation callbacks only.
+Frees a missile, arrow, mine, oil drum or grave without a blast: a drum goes with no fires and no [`wa.on.oil_explode.`](#waonoil_explode) A grave frees as `grave:revive` does (DLLs up to 1.0.0 return false for a grave). Returns whether it did. Simulation callbacks only.
 
 ### `object:warp`
 
@@ -1256,9 +1262,17 @@ Draws a pack frame into the land. `buried = { soften = 1..32, blend = "dither" |
 
 Units: px
 
+### `wa.land.set_indestructible`
+
+`wa.land.set_indestructible{ shape = "circle", x, y, radius }` / `{ shape = "rectangle", x1, y1, x2, y2 }` / `{ shape = "outline", points = { { x, y }, ... } }`
+
+Makes the map's land in the shape uncuttable for the rest of the match, by any blast, drill, torch or `wa.land.cut`. A rectangle excludes its x2/y2 edge, a circle includes `dx² + dy² = r²`, and an outline uses the even-odd rule (3 to 1024 points). Land added later follows its own rule: a weapon's girders its weapon's `girders` setting, the rest the scheme. Returns the pixels the shape covers. Install or simulation callbacks only.
+
+Units: px
+
 ### `wa.map`
 
-`wa.map.info()`, `wa.map.objects([type])`, `wa.map.object(name)`, `wa.map.deal()`
+`wa.map.info()`, `wa.map.objects([type])`, `wa.map.object(name)`
 
 The match's map, as the layer frozen with its profile and WA's land file give it: the same on every peer and playback. Nothing changes during a match, so any callback may read it.
 
@@ -1266,11 +1280,11 @@ The match's map, as the layer frozen with its profile and WA's land file give it
 
 `wa.map.objects([type])` lists the layer's enabled objects in the map's order, each `{ index, type, name, x, y, params }` in world pixels. A `point` param is `{ x, y }`, a path a list of them, an area its rectangle `{ x1, y1, x2, y2, w, h }` centred on the object; the rest as declared. Disabled objects keep their place on the map file and never reach Lua. Fresh tables every call. `wa.map.object(name)` is one enabled object by name, or nil.
 
-`wa.map.deal()` is the layer's deal, `{ mode = "replace" | "add", weapons = { [id] = ammo } }` (-1 infinite), or nil. Only Core utilities' **Maps may deal** (`core.map_deal`) acts on it: a profile that selects it lets a mission's map give every team its weapons at the first turn start (`replace` starts every other placed weapon at 0). Weapons the profile doesn't place are skipped.
+A layer's script runs as an add-on of its own only when the player's profile selects Core utilities' **Map scripts** (`core.map_scripts`); without it the map plays with its objects and rules and the script does not run. A mission's weapons and goals are its script's job (`worm:ammo` at the first turn start); the old map deal has been removed.
 
 Units: px
 
-Also: `wa.map.info`, `wa.map.objects`, `wa.map.object`, `wa.map.deal`
+Also: `wa.map.info`, `wa.map.objects`, `wa.map.object`
 
 ### `wa.math`
 
@@ -1849,6 +1863,30 @@ WA's own Surrender for a team (1 to 6), on its turn or not. Simulation callbacks
 `wa.teams.surrendered(team)`
 
 Whether a team has surrendered; nil outside a match. A read, so safe in any callback.
+
+### `wa.teams.name`
+
+`wa.teams.name(team)`
+
+The team's name as the match shows it, up to 16 characters; nil outside a match or for a team not in it. Safe in any callback. Post-1.0 DLL builds only: test `wa.teams.name` before calling it.
+
+### `wa.cpu.level`
+
+`wa.cpu.level(team)`
+
+The strength picked for a computer team (1 to 5), or nil for a player's team. Read-only, any callback. Post-1.0 DLL builds only: test `wa.cpu` before calling it.
+
+### `wa.cpu.hold`
+
+`wa.cpu.hold(team, mode)`
+
+Takes a computer team's turn from WA's AI so a pack can play it with `worm:equip` and `worm:input`. `true` stops the AI now for the rest of the turn; `"skip"` lets it play until it would skip, then drops that Skip Go and stops it; `false` lets it play on. Every turn starts unheld. Simulation callbacks only. Post-1.0 DLL builds only.
+
+### `wa.cpu.held`
+
+`wa.cpu.held(team)`
+
+Whether WA's AI is stopped for that computer team this turn. Safe in any callback. Post-1.0 DLL builds only.
 
 ### `wa.inventory.create`
 

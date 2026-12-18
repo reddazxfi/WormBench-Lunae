@@ -294,12 +294,16 @@ in `spec/verbs.md`, the editor tables and both Rust checkers.
 
 These are on the engine's `next-dll` branch after 1.0.0. The editor tables and
 both Rust checkers now know them, so they are documented and not reported as
-typos; the `land.column`, brush-size and kept-draw verbs are guarded by the
-engine itself, so test for them before calling on an older DLL.
+typos. These are additive DLL-only surface (`land.column`, the brush size and
+kept draws, `wa.teams.name`, `wa.cpu`, `wa.land.set_indestructible`,
+`worm:cure`, `worm:equip{ instant = false }`): test for them before calling on
+an older DLL.
 
-- `wa.map.info()`, `wa.map.objects([type])`, `wa.map.object(name)` and
-  `wa.map.deal()` expose the match's frozen map layer: size, theme, placed
-  objects, and a mission's weapon deal (`core.map_deal`).
+- `wa.map.info()`, `wa.map.objects([type])` and `wa.map.object(name)` expose the
+  match's frozen map layer: size, theme and placed objects. `wa.map.deal()` is
+  gone: a map's script now runs only when the profile selects Core utilities'
+  **Map scripts** (`core.map_scripts`), and a mission's weapons are its script's
+  job (`worm:ammo` at the first turn start).
 - `wa.on.missile_contact(fn, { weapons })` runs after WA's frame for every
   obstacle a WA missile runs into: each bounce and the hit that ends it.
 - `wa.hud.reserve(h)` keeps a band over the wind bar for a pack's own bar; the
@@ -371,6 +375,26 @@ engine itself, so test for them before calling on an older DLL.
   outside their action. This is a different kind of state from `worm.state`:
   WA has no single missile state word, so these are derived from each action's
   own fields. `m.sprite` stays the flight sprite only.
+- `wa.teams.name(team)` returns the team's name as the match shows it, up to
+  16 characters, or nil outside a match or for a team not in it. Any callback.
+- `wa.land.set_indestructible{ shape, ... }` makes the map's land in a circle,
+  rectangle, or outline uncuttable for the rest of the match (install or
+  simulation callbacks); it returns the pixels the shape covers.
+- `worm:cure{ animation = true }` clears the worm's poison as WA's health crate
+  does (dose, this turn's immunities, and poison already taken this turn) and
+  returns whether it was poisoned. Simulation callbacks only.
+- `worm:equip(weapon, { instant = false })` picks as the weapon panel does
+  (shows the name, stands a ready worm down, puts the last weapon away). The
+  default keeps WA's re-select behavior.
+- `wa.cpu.level(team)` reads a computer team's frontend strength (1..5, nil for
+  a player's team); `wa.cpu.hold(team, true | "skip" | false)` takes or returns
+  its turn from WA's AI (simulation callbacks only); `wa.cpu.held(team)` reads
+  whether it is held this turn. Every turn starts unheld.
+- `worm.click` names the click for a computer team too, whenever its selected
+  weapon needs the cursor, so a pack playing that turn can mark its target.
+- `object:remove()` also frees a grave (as `grave:revive` does; DLLs up to
+  1.0.0 return false for one), and `worm:warp` always takes a walking worm out
+  of its walk (through WA's SetState into falling).
 
 ## Generated contract in 1.0
 
@@ -381,7 +405,7 @@ so they can be higher than the 1.0 release's own tables:
 
 | Name | Count |
 |---|---:|
-| `WA_FUNCTIONS` | 155 |
+| `WA_FUNCTIONS` | 156 |
 | `HANDLE_CLASSES` | 17 |
 | `RECEIVERS` | 17 |
 | `LOOP_ELEMENT` | 8 |

@@ -191,8 +191,8 @@ export const FUNCTION_ORDER: string[] = [
   'wa.world.wind', 'wa.world.set_wind', 'wa.world.worm_selecting',
   'wa.magnetism.field', 'wa.magnetism.sample',
 
-  'wa.land.column', 'wa.land.cut', 'wa.land.solid', 'wa.land.stamp', 'wa.land.trace',
-  'wa.map.deal', 'wa.map.info', 'wa.map.object', 'wa.map.objects',
+  'wa.land.column', 'wa.land.cut', 'wa.land.set_indestructible', 'wa.land.solid', 'wa.land.stamp', 'wa.land.trace',
+  'wa.map.info', 'wa.map.object', 'wa.map.objects',
 
   'wa.weapons.click', 'wa.weapons.data', 'wa.weapons.fire', 'wa.weapons.fire_bullet',
   'wa.weapons.hold_sheet', 'wa.weapons.launch', 'wa.weapons.notify_grant', 'wa.weapons.panel_icon',
@@ -224,7 +224,7 @@ export const FUNCTION_ORDER: string[] = [
 
   'require', 'wa.log', 'wa.draw.random', 'wa.random', 'wa.sorted',
   'wa.math.atan', 'wa.math.cos', 'wa.math.sin',
-  'wa.inventory.create', 'wa.teams.surrender', 'wa.teams.surrendered',
+  'wa.inventory.create', 'wa.teams.surrender', 'wa.teams.surrendered', 'wa.teams.name',
   'wa.cpu.level', 'wa.cpu.hold', 'wa.cpu.held',
 
   'wa.keys.watch', 'wa.keys.pressed', 'wa.keys.pressed_now',
@@ -318,10 +318,10 @@ export const EXPLICIT_RUN_CONTEXTS: Record<string, ResolvedRunContext> = {
   // Land & Map
   'wa.land.stamp': { contexts: ['simulation'], note: 'Simulation callbacks only.' },
   'wa.land.cut': { contexts: ['simulation'], note: 'Simulation callbacks only.' },
+  'wa.land.set_indestructible': { contexts: ['setup', 'simulation'], note: 'Install or simulation callbacks only.' },
   'wa.map.info': { contexts: ['any'] },
   'wa.map.objects': { contexts: ['any'] },
   'wa.map.object': { contexts: ['any'] },
-  'wa.map.deal': { contexts: ['any'] },
 
   // Weapons & Assets
   'wa.weapons.replace': { contexts: ['setup'], note: 'Must be called during install(ctx).' },

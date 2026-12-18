@@ -92,14 +92,14 @@ export const BUILTIN_VARIABLES: VariableDef[] = [
   {
     name: 'wa.land',
     type: 'table',
-    description: 'Terrain raycasting, solid checks, column runs, cutting, and stamping.',
+    description: 'Terrain raycasting, solid checks, column runs, cutting, stamping, and indestructible zones.',
     scope: 'global',
     example: 'local hit = wa.land.trace(x0, y0, x1, y1)',
   },
   {
     name: 'wa.map',
     type: 'table',
-    description: 'The match map: its size, theme, placed objects, layer set and land file, and the map deal.',
+    description: 'The match map: its size, theme, placed objects, and layer.',
     scope: 'global',
     example: 'local info = wa.map.info()',
   },
@@ -162,9 +162,16 @@ export const BUILTIN_VARIABLES: VariableDef[] = [
   {
     name: 'wa.teams',
     type: 'table',
-    description: 'Team surrender action and state.',
+    description: 'Team surrender action, state, and names.',
     scope: 'global',
     example: 'if not wa.teams.surrendered(2) then wa.teams.surrender(2) end',
+  },
+  {
+    name: 'wa.cpu',
+    type: 'table',
+    description: 'WA\'s computer player: its strength, and taking a computer team\'s turn for a pack.',
+    scope: 'global',
+    example: 'if wa.cpu and wa.cpu.level(2) then wa.cpu.hold(2, "skip") end',
   },
   {
     name: 'wa.mines',
@@ -918,6 +925,13 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     example: 'wa.land.stamp({ sprite = "sprites/javelin_stamp.png", frame = 0, x = worm.x, y = worm.y })',
   },
   {
+    name: 'wa.land.set_indestructible',
+    parameters: [{ name: 'spec', type: 'table', description: '{ shape = "circle", x, y, radius } | { shape = "rectangle", x1, y1, x2, y2 } | { shape = "outline", points = { { x, y }, ... } } (pixels; outline 3..1024 points)' }],
+    returnType: 'int',
+    description: 'Makes the map\'s land in the shape uncuttable for the rest of the match, by blasts, drills, torches, and `wa.land.cut`. A rectangle excludes its x2/y2 edge, a circle includes `dx² + dy² = r²`, and an outline uses the even-odd rule. Land added later follows its own rule (a weapon\'s girders its `girders` setting, the rest the scheme). Returns the pixels the shape covers. Install or simulation callbacks only.',
+    example: 'wa.land.set_indestructible({ shape = "rectangle", x1 = 100, y1 = 200, x2 = 300, y2 = 260 })',
+  },
+  {
     name: 'wa.map.info',
     parameters: [],
     returnType: 'table',
@@ -937,13 +951,6 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     returnType: 'table | nil',
     description: 'Returns one enabled map object by name, or nil. Safe in any callback.',
     example: 'local spawn = wa.map.object("blue_spawn")',
-  },
-  {
-    name: 'wa.map.deal',
-    parameters: [],
-    returnType: 'table | nil',
-    description: 'Returns the layer\'s deal `{ mode = "replace" | "add", weapons = { [id] = ammo } }` (-1 infinite), or nil. Only Core utilities\' `core.map_deal` acts on it. Safe in any callback.',
-    example: 'local deal = wa.map.deal()',
   },
   {
     name: 'wa.worms.all',
@@ -1555,6 +1562,13 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     example: 'if wa.teams.surrendered(2) then return end',
   },
   {
+    name: 'wa.teams.name',
+    parameters: [{ name: 'team', type: 'int', description: 'Team number 1 to 6 (worm.team)' }],
+    returnType: 'string | nil',
+    description: 'Returns the team\'s name as the match shows it, up to 16 characters, or nil outside a match or for a team not in it. Safe in any callback. Post-1.0 DLL builds only: test `wa.teams.name` before calling it.',
+    example: 'local name = wa.teams.name(2)',
+  },
+  {
     name: 'wa.cpu.level',
     parameters: [{ name: 'team', type: 'int', description: 'Team number 1 to 6 (worm.team)' }],
     returnType: 'int | nil',
@@ -2062,7 +2076,7 @@ export const BUILTIN_CLASSES: ClassDef[] = [
       { name: 'name', kind: 'variable', returnType: 'string', description: 'Worm name. Writes keep the first 16 printable ASCII bytes and update the label (simulation callbacks only).', example: 'worm.name = "Reinforcement"' },
       { name: 'camera', kind: 'variable', returnType: 'nil | bool | int', description: 'Camera request override: `nil` uses stock behavior, `false` disables camera requests, `0..13` requests at that priority. `wa.camera.follow` still applies. Safe in any callback.' },
       { name: 'aim_target', kind: 'property', returnType: 'number', description: 'Target aim angle in degrees (`-90` down to `90` up, `0` level, relative to facing).' },
-      { name: 'click', kind: 'property', returnType: 'string | nil', description: 'Active cursor mode on the active worm (`"girder"`, `"strike"`, `"teleport"`, or `"homing"`), or nil when no cursor is active.' },
+      { name: 'click', kind: 'property', returnType: 'string | nil', description: 'Active cursor mode on the active worm (`"girder"`, `"strike"`, `"teleport"`, or `"homing"`), or nil when no cursor is active. For a computer team it names the click whenever the selected weapon needs the cursor, so a pack playing that turn can mark its target.' },
       { name: 'target', kind: 'property', returnType: 'table | nil', description: 'Last clicked target point `{ x, y }` in px, or nil before any click.' },
       { name: 'selectable', kind: 'variable', returnType: 'bool', description: 'When false, turn rotation and Tab skip this worm while it stays alive on the map. Resets to true each round. Writes require simulation callbacks.' },
       { name: 'tint', kind: 'variable', returnType: 'number | table | nil', description: 'Body tint: `0xRRGGBB`, `{ color, blend = "multiply" | "smooth_add", light = 0..1, glow = 0..1, glow_color }`, or `nil`. Drawing only; requires Direct3D 9 shaders.' },
@@ -2082,12 +2096,13 @@ export const BUILTIN_CLASSES: ClassDef[] = [
       { name: 'release', kind: 'method', parameters: [{ name: 'vx', type: 'int', optional: true, description: 'Release velocity X in px/frame' }, { name: 'vy', type: 'int', optional: true, description: 'Release velocity Y in px/frame' }, { name: 'opts', type: 'table', optional: true, description: '{ tumble = bool, suppress_auto_parachute = bool, landed = bool } (landed = true counts the worm as having touched land, so it may throw the Ninja Rope from the air again)' }], returnType: 'bool', description: 'Returns a taken worm to WA physics (or launches an untaken worm), optionally tumbling. `landed = true` is the Swim Suit\'s water counting as land. Returns false for dying, drowning, or dead worms (0-HP worms not yet dying still launch). Call `worm:release(0, 0)` to drop in place.', example: 'worm:release(0, 2, { tumble = true })' },
       { name: 'fits', kind: 'method', parameters: [{ name: 'x', type: 'number', description: 'Target X in px' }, { name: 'y', type: 'number', description: 'Target Y in px' }], returnType: 'bool', description: 'Tests whether the worm fits at `(x, y)` without colliding. Safe in any callback.', example: 'if worm:fits(x, y) then worm:carry(x, y) end' },
       { name: 'jetpack_steer', kind: 'method', parameters: [{ name: 'on', type: 'bool', optional: true, description: 'Take over jet pack steering (default true)' }, { name: 'opts', type: 'table', optional: true, description: '{ speed_limit = false } lifts the scheme\'s Maximum Jet Pack Speed for this worm until the next call' }], returnType: 'void', description: 'Takes over jet pack steering while keeping stock collisions, fuel HUD, and landing. Resets when the jet pack ends (simulation callbacks only).', example: 'worm:jetpack_steer(true, { speed_limit = false })' },
-      { name: 'equip', kind: 'method', parameters: [{ name: 'weaponName', type: 'string', description: 'Weapon id: a placed component id (`px.javelin`) or `stock.<name>`' }], returnType: 'int', description: 'Selects a placed weapon by ID. If the team has 0 ammo, grants one temporary shot reclaimed at turn end if unused. Returns ammo held, or 0 if WA refuses selection.', example: 'worm:equip("stock.bazooka")' },
+      { name: 'equip', kind: 'method', parameters: [{ name: 'weaponName', type: 'string', description: 'Weapon id: a placed component id (`px.javelin`) or `stock.<name>`' }, { name: 'opts', type: 'table', optional: true, description: '{ instant = false } picks as the weapon panel does (shows the name, stands a ready worm down, puts the last weapon away); the default selects as WA\'s re-select after a shot' }], returnType: 'int', description: 'Selects a placed weapon by ID. If the team has 0 ammo, grants one temporary shot reclaimed at turn end if unused. Returns ammo held, or 0 if WA refuses selection.', example: 'worm:equip("stock.bazooka")' },
       { name: 'use', kind: 'method', parameters: [{ name: 'weaponName', type: 'string', description: 'Placed weapon ID or stock.<name>' }], returnType: 'bool', description: 'Triggers a weapon action (Fire Punch or Jet Pack family) immediately without ammo, delay, or turn impact. Returns false for dying worms, busy worms, or the active worm. Simulation callbacks only.', example: 'worm:use("stock.fire_punch")' },
       { name: 'ammo', kind: 'method', parameters: [{ name: 'weaponName', type: 'string', description: 'Weapon id: a placed component id or `stock.<name>`' }, { name: 'change', type: 'int | table', optional: true, description: 'Delta to add, or { set = count, keep_delay = bool } (-1 is infinite)' }], returnType: 'int', description: 'Reads, adds, or sets team ammo for a placed weapon by ID. `keep_delay = true` preserves weapon delay. Returns current ammo.', example: 'worm:ammo("stock.bazooka", { set = 3 })' },
       { name: 'delay', kind: 'method', parameters: [{ name: 'weaponName', type: 'string', description: 'Placed weapon ID, like "px.javelin"' }, { name: 'turns', type: 'int | nil', optional: true, description: 'New delay in turns; omit to read' }], returnType: 'int', description: 'Reads or sets team delay in turns for a placed weapon. Writing requires a simulation callback and a live worm. Returns the active delay.', example: 'worm:delay("px.javelin", 2)' },
       { name: 'input', kind: 'method', parameters: [{ name: 'spec', type: 'table', description: '{ fire = "press"|"release", aim = -90..90, fuse = 1..5, bounce = "min"|"max", click = { x, y }, key = "left"|"right"|"up"|"down"|"face_left"|"face_right"|"jump"|"backflip"|"special"|"tab" }' }], returnType: 'void', description: 'Sends stock input messages to a worm (`fire`, `aim` in degrees -90..90, `fuse` 1..5, `bounce`, `click`, or a single-frame `key`). Works on inactive worms too without steering released weapons. Simulation callbacks only.', example: 'worm:input({ fire = "press", aim = 30 })' },
       { name: 'poison', kind: 'method', parameters: [{ name: 'amount', type: 'int', description: 'Poison damage, 1..1000' }], returnType: 'bool', description: 'Poisons the worm through WA, crediting the current spawn owner. Simulation callbacks only. Returns whether it applied.', example: 'worm:poison(20)' },
+      { name: 'cure', kind: 'method', parameters: [{ name: 'opts', type: 'table', optional: true, description: '{ animation = bool } (also play the health crate\'s cure look)' }], returnType: 'bool', description: 'Clears the worm\'s poison as WA\'s health crate does: the dose, the alliances it is immune to this turn, and the poison already taken this turn. Changes no health. `animation = true` also plays the crate\'s cure look for a poisoned worm that is standing. Returns whether the worm was poisoned. Simulation callbacks only.', example: 'if worm:cure{ animation = true } then wa.log("cured") end' },
       { name: 'reduce_health', kind: 'method', parameters: [{ name: 'amount', type: 'int', description: 'Damage to take, 0..10000' }], returnType: 'bool', description: 'Reduces worm health through WA\'s damage path without a synthetic hit or knockback. Simulation callbacks only. Returns whether it applied.', example: 'worm:reduce_health(15)' },
       { name: 'hit', kind: 'method', parameters: [{ name: 'arg', type: 'int | table', description: 'Damage amount, or { amount = int, vx, vy, react = bool, kind } (vx/vy knockback in px/frame; react = false skips hit reaction)' }], returnType: 'void', description: 'Damages the worm with optional knockback. `react = false` applies damage without flinch, push, or fall damage. `kind` defaults to prod.', example: 'worm:hit{ amount = 20, vx = 2, vy = -1 }' },
       { name: 'heal', kind: 'method', parameters: [{ name: 'amount', type: 'int', description: 'HP to restore' }, { name: 'opts', type: 'table', optional: true, description: '{ from_zero = bool } (revive a 0-HP worm not yet dying)' }], returnType: 'int', description: 'Adds health and returns the new HP. Refuses 0-HP worms unless `from_zero = true` and death hasn\'t started.', example: 'worm:heal(25, { from_zero = true })' },
@@ -2096,7 +2111,7 @@ export const BUILTIN_CLASSES: ClassDef[] = [
       { name: 'commit_health', kind: 'method', parameters: [], returnType: 'bool', description: 'Commits this worm\'s pending health display (message 0x44) while leaving WA\'s pending damage owed, without a synthetic hit or turn-wide death. Worm-only, simulation callbacks only. Returns whether it applied.', example: 'worm:commit_health()' },
       { name: 'show_health', kind: 'method', parameters: [], returnType: 'bool', description: 'Updates this worm\'s health label to its current HP while leaving pending damage owed so a 0-HP worm isn\'t killed early. Worm-only, simulation callbacks only. Returns whether it applied.', example: 'worm:show_health()' },
       { name: 'die', kind: 'method', parameters: [{ name: 'opts', type: 'table', optional: true, description: '{ settled = true } (start death once the worm stops moving instead of immediately)' }], returnType: 'bool', description: 'Starts death for a 0-HP worm immediately, even in flight. With `{ settled = true }`, grants death permission (0x40) so it dies once it settles without waiting for the battlefield. Returns false if the worm has HP, is already dying, is unplaced, or is in Kamikaze/Suicide Bomber flight. Worm-only, simulation callbacks only.', example: 'if not worm.turn and worm.hp == 0 then worm:die{ settled = true } end' },
-      { name: 'warp', kind: 'method', parameters: [{ name: 'spec', type: 'table', description: '{ x = number, y = number, vx = number, vy = number, facing = -1|1 } (x/y in px, required; speeds in px/frame and facing optional)' }], returnType: 'void', description: 'Moves a live worm immediately and wakes it (simulation callbacks only). Omitted speeds keep current velocity.', example: 'worm:warp{ x = 100, y = 200 }' },
+      { name: 'warp', kind: 'method', parameters: [{ name: 'spec', type: 'table', description: '{ x = number, y = number, vx = number, vy = number, facing = -1|1 } (x/y in px, required; speeds in px/frame and facing optional)' }], returnType: 'void', description: 'Moves a live worm immediately and wakes it (simulation callbacks only). Omitted speeds keep current velocity. A walking worm always goes through WA\'s SetState into falling, and a standing or roping worm given a speed does too, so WA cannot put it back at its old x.', example: 'worm:warp{ x = 100, y = 200 }' },
       // Worm-only: the engine exposes it on worms but not on actors
       // (lua-host lib.rs:832-848).
       { name: 'teleport_pose', kind: 'method', parameters: [], returnType: 'bool', description: 'Puts the worm into the teleport pose in place without moving it (simulation callbacks only). Returns whether it applied.', example: 'if worm:teleport_pose() then ... end' },
@@ -2134,7 +2149,7 @@ export const BUILTIN_CLASSES: ClassDef[] = [
       { name: 'revive', kind: 'method', parameters: [{ name: 'worm_id', type: 'int', description: 'Stable worm ID' }, { name: 'health', type: 'int', description: 'Initial HP' }], returnType: 'WormHandle | nil', description: 'Revives a dead worm from its gravestone and removes the grave (simulation callbacks only).', example: 'grave:revive(worm.id, 100)' },
       { name: 'warp', kind: 'method', parameters: [{ name: 'spec', type: 'table', description: '{ x = number, y = number, vx = number, vy = number } (x/y in px, required; speeds in px/frame optional)' }], returnType: 'void', description: 'Moves a live object immediately and wakes it (simulation callbacks only). Omitted speeds keep current velocity.', example: 'object:warp{ x = 100, y = 200 }' },
       { name: 'fits', kind: 'method', parameters: [{ name: 'x', type: 'number', description: 'Target X in px' }, { name: 'y', type: 'number', description: 'Target Y in px' }, { name: 'mode', type: 'string', optional: true, description: '"terrain" to test land only, else the object collision mask' }], returnType: 'bool', description: 'Tests whether the object shape fits at `(x, y)` without colliding. Safe in any callback.', example: 'if object:fits(x, y) then object:warp{ x = x, y = y } end' },
-      { name: 'remove', kind: 'method', parameters: [], returnType: 'bool', description: 'Frees a missile, arrow, mine, or oil drum without exploding (oil drums leave no flames and don\'t fire `wa.on.oil_explode`). Simulation callbacks only.', example: 'object:remove()' },
+      { name: 'remove', kind: 'method', parameters: [], returnType: 'bool', description: 'Frees a missile, arrow, mine, oil drum, or grave without exploding (oil drums leave no flames and don\'t fire `wa.on.oil_explode`; a grave frees as `grave:revive` does, and DLLs up to 1.0.0 return false for one). Simulation callbacks only.', example: 'object:remove()' },
     ],
   },
   {

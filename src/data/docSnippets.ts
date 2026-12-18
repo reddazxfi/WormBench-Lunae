@@ -1809,6 +1809,12 @@ wa.on.frame(function()
   v:move(820, 340)
 end)`,
   },
+  "WormEntity:cure": {
+    source: "WormBench API example",
+    code: `if worm:cure{ animation = true } then
+  wa.log("poison cleared")
+end`,
+  },
 };
 
 export function docSnippetFor(key: string): DocSnippet | undefined {

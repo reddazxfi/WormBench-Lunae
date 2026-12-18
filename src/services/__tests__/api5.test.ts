@@ -78,7 +78,7 @@ describe('1.0 verb review: the new surface is real', () => {
     'local function f(object) return object.alive end',
     'local function f(mine) mine.fuse = -1 end',
     // Post-1.0 DLLs: map layers, missile contacts, HUD band, land columns.
-    'local info = wa.map.info()\nlocal objects = wa.map.objects("px.sentry")\nlocal one = wa.map.object("blue_spawn")\nlocal deal = wa.map.deal()',
+    'local info = wa.map.info()\nlocal objects = wa.map.objects("px.sentry")\nlocal one = wa.map.object("blue_spawn")',
     'wa.on.missile_contact(function(m, ev)\n  local other, weapon, x, y = ev.other, ev.weapon, ev.x, ev.y\nend, { weapons = { "px.javelin" } })',
     'wa.on.hud(function()\n  local y = wa.hud.reserve(28)\nend)',
     'local runs = wa.land.column(100, 0, 2000)',
@@ -109,6 +109,12 @@ describe('1.0 verb review: the new surface is real', () => {
     'wa.on.frame(function()\n  local held = wa.keys.pressed("e")\n  if wa.keys.pressed_now(0x45) then\n    wa.log("edge " .. tostring(held))\n  end\nend)',
     // Action keys: declared in mod.toml, read through the install parameter.
     'return {\n  install = function(ctx)\n    wa.log("dash is " .. ctx.key_label("dash"))\n    if ctx.key("dash") then wa.log("held") end\n    if ctx.key_now("dash") then wa.log("edge") end\n  end,\n}',
+    // Post-1.0 DLLs: team names, CPU teams, indestructible land, cure, equip-style picks.
+    'local function f(worm)\n  return wa.teams.name(worm.team)\nend',
+    'local level = wa.cpu.level(2)\nwa.cpu.hold(2, "skip")\nwa.cpu.hold(2, true)\nwa.cpu.hold(2, false)\nlocal held = wa.cpu.held(2)',
+    'local covered = wa.land.set_indestructible({ shape = "circle", x = 100, y = 200, radius = 32 })',
+    'local function f(worm)\n  return worm:cure{ animation = true }\nend',
+    'local function f(worm)\n  return worm:equip("stock.bazooka", { instant = false })\nend',
   ];
 
   it.each(silent)('%s is real 1.0 API and produces no finding', (src) => {
@@ -213,6 +219,13 @@ describe('1.0 verb review: the removed surface is caught', () => {
       (x) => x.rule === 'wa-namespace-typo'
     );
     expect(d?.message).toContain('wa.weapons.register');
+  });
+
+  it('flags wa.map.deal (removed: a map script gives its weapons)', () => {
+    const d = parseAndValidate('local deal = wa.map.deal()').diagnostics.find(
+      (x) => x.rule === 'wa-namespace-typo'
+    );
+    expect(d?.message).toContain('deal');
   });
 
   it('flags a claim key 1.0 removed, and accepts hold_as', () => {
