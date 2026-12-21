@@ -698,14 +698,12 @@ end)`,
 end)`,
   },
   "wa.on.turn_start": {
-    source: "WormBench-engine/mods/examples/labs/shuffle_panel.lua",
+    source: "WormBench API example",
     code: `wa.on.turn_start(function()
   local layout = wa.panel.layout()
-  -- By id first: a table's order isn't the same on every machine, and the
-  -- shuffle must be (wa.random is the game's own, the same everywhere).
-  local ids = {}
-  for id in pairs(layout) do ids[#ids + 1] = id end
-  table.sort(ids)
+  -- wa.sorted() yields deterministic key order across machines so the shuffle
+  -- stays in lockstep with wa.random().
+  local ids = wa.sorted(layout)
   local places = {}
   for i, id in ipairs(ids) do places[i] = layout[id] end
   for i = #places, 2, -1 do
@@ -1708,7 +1706,9 @@ end)`,
   "wa.world.explode": {
     source: "WormBench API example",
     code: `wa.on.frame(function()
-  wa.world.explode({ x = 400, y = 300, owner = "none", damage = 45 })
+  if wa.world.frame() == 100 then
+    wa.world.explode({ x = 400, y = 300, owner = "none", damage = 45 })
+  end
 end)`,
   },
   "wa.hud.key": {

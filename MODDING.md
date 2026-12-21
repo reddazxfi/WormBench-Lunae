@@ -14,7 +14,7 @@ That is the whole extra concept. Everything else is ordinary Lua.
 
 > **Coming from API 4?** WormBench 1.0 uses `api_version = 5`. The verb
 > renames, removals and new fields are collected in
-> [API-5-CHANGES.md](API-5-CHANGES.md).
+> [spec/API-5-CHANGES.md](spec/API-5-CHANGES.md).
 
 ---
 
@@ -61,7 +61,7 @@ bundles. A component that is not selected never runs at all.
 
 ## Units: pixels, not 16.16
 
-API 4 positions and speeds are **plain pixels**, with fractions allowed. Do not
+API 5 positions and speeds (since API 4) are **plain pixels**, with fractions allowed. Do not
 define `local PX = 0x10000` and do not scale coordinates by hand. The engine
 converts pixels to WA's internal fixed-point units once, internally.
 
@@ -209,10 +209,10 @@ default = "shift"
 | `description` | Optional help text. |
 | `default` | The key before the player changes it. A name (`"shift"`, `"f6"`, `"space"`), `"0x4B"`, `"#75"`, or an integer `0..255`. |
 
-The engine reads it in `install` with `ctx.key("dash")` (held now) and
-`ctx.key_now("dash")` (went down this frame), and `ctx.key_label("dash")` gives
-this machine's key name as text for a HUD sign. An undeclared name is an error,
-not `false`.
+Inside callbacks registered from `install(ctx)`, read it with `ctx.key("dash")`
+(held now) and `ctx.key_now("dash")` (went down this frame); `ctx.key_label("dash")`
+gives this machine's key name as text for a HUD sign. An undeclared name is an
+error, not `false`.
 
 The player's binding lives in `WormBench/wormbench.toml`, never in a profile and
 never in the match: the action travels the lockstep, the physical key does not,
@@ -315,7 +315,7 @@ return function(ctx)
   wa.log("Hello from " .. ctx.id)
 
   wa.on.hud(function()
-    wa.hud.line("Hello, worms!", 14, 40)
+    wa.hud.line("Hello, worms!")
   end)
 end
 ```
@@ -396,7 +396,7 @@ return function(ctx)
   wa.log("Hello from " .. ctx.id)
 
   wa.on.hud(function()
-    wa.hud.line("Hello, worms!", 14, 40)
+    wa.hud.line("Hello, worms!")
   end)
 end
 ```
@@ -486,7 +486,8 @@ from it.
 | `ctx.selected(id)` | function | Is a component selected in this profile? |
 | `ctx.weapons` | table | Every placed weapon: id -> `{ position, data }`. |
 | `ctx.placed` | array | Placed weapons in slot order. Each has `id`, `position`, `data`. |
-| `ctx.position` | table | Weapon only: `{ row = "F1", column = 1 }`. |
+| `ctx.position` | table or nil | Weapon only: `{ row = "F1", column = 1 }`, or `nil` if launch-only. |
+| `ctx.launch_only` | boolean | Weapon only: `true` when launched without a panel slot. |
 | `ctx.data` | table | Weapon only: merged weapon data (defaults + profile overrides). |
 | `ctx.option(key)` | function | Read one component option. Errors if the key is not declared. |
 | `ctx.options` | table | All component options for this component. |
@@ -515,7 +516,7 @@ install = function(ctx)
   local hits = 0
 
   wa.on.hud(function()
-    wa.hud.line("hits: " .. hits, 14, 40)
+    wa.hud.line("hits: " .. hits)
   end)
 
   -- ...
@@ -747,7 +748,7 @@ ids or `ipairs` where order matters.
 | `wa.keys.pressed` says false, and `wkLua.log` has a `not watched` warning | The key was never declared, or was declared after the watch set locked. | Add it to the `wa.keys.watch` call at load time. |
 | A watched key never reports held on one machine | `wkRemapKeys.dll` with a `RemapKeys.ini` claims that physical key there. | Read a declared action (`ctx.key`) instead, or pick another key. |
 | `no such action` / an error from `ctx.key` | The name is not declared in `[[components.keys]]`, or it belongs to another component. | Declare it in this component's `mod.toml` and use that exact `key`. |
-| The whole `mod.toml` is refused after adding `[[components.keys]]` | A reserved `default` (Escape, Print Screen, the Windows keys, Sleep, the mouse buttons), or a DLL from before action keys. | Pick another `default`; ship once the release reads action keys. |
+| The whole `mod.toml` is refused after adding `[[components.keys]]` | A reserved `default` (Escape, Print Screen, the Windows keys, Sleep, the left and right mouse buttons), or a DLL from before action keys. | Pick another `default`; ship once the release reads action keys. |
 | A missile check never fires, or `m.state` is nil | You compared `m.state` without checking `m.action` first, or the action has no phases (`"none"`, `"standard"`, `"cluster"`). | Test `m.action` first, e.g. `m.action == "homing" and m.homing`. |
 | `m.target_x` or `m.dig_ticks` is nil | Those fields only exist during their own action. | Gate them on `m.action`; every field outside its action is nil. |
 | A pack detects a flying sheep or gassing skunk by `m.sprite` | WA draws behaviour art from its own fields, not the flight sprite. | Read `m.action` and `m.state` instead. |
@@ -771,7 +772,8 @@ Behavior ..................... entry .lua -> install(ctx)
 Read an option ............... ctx.option("key")
 Read all options ............. ctx.options
 Read weapon data ............. ctx.data
-Read weapon position ......... ctx.position.row / ctx.position.column
+Read weapon position ......... ctx.position.row / ctx.position.column (nil if launch-only)
+Check launch-only weapon ..... ctx.launch_only
 Check a component ............ ctx.selected("other.id")
 Read a declared action ....... ctx.key("dash") / ctx.key_now("dash")
 Show the player's key ........ ctx.key_label("dash")

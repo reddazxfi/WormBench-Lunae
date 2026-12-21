@@ -377,8 +377,20 @@ export const EXPLICIT_RUN_CONTEXTS: Record<string, ResolvedRunContext> = {
   'wa.hud.utilities.add': { contexts: ['local'], note: 'Client-local; safe in any callback.' },
   'wa.hud.window': { contexts: ['local'], note: 'Client-local; safe in any callback.' },
 
-  // The install parameter and its declared action keys.
+  // The install parameter, its component metadata/options, and its declared action keys.
   'ctx': { contexts: ['setup'], note: 'The install parameter: passed to install(ctx) once per component.' },
+  'ctx.id': { contexts: ['setup'], note: 'Read inside install(ctx) (or captured as an upvalue).' },
+  'ctx.bundle': { contexts: ['setup'], note: 'Read inside install(ctx) (or captured as an upvalue).' },
+  'ctx.type': { contexts: ['setup'], note: 'Read inside install(ctx) (or captured as an upvalue).' },
+  'ctx.selected': { contexts: ['setup'], note: 'Check which components are active in the profile.' },
+  'ctx.weapons': { contexts: ['setup'], note: 'Placed weapon map; read inside install(ctx).' },
+  'ctx.placed': { contexts: ['setup'], note: 'Ordered placed weapon list; read inside install(ctx).' },
+  'ctx.position': { contexts: ['setup'], note: 'Weapon components only; nil when launch-only.' },
+  'ctx.launch_only': { contexts: ['setup'], note: 'Weapon components only; true when not on the panel.' },
+  'ctx.data': { contexts: ['setup'], note: 'Weapon components only; resolved weapon data table.' },
+  'ctx.option': { contexts: ['setup'], note: 'Read a declared component option inside install(ctx).' },
+  'ctx.options': { contexts: ['setup'], note: 'Table of all resolved component options.' },
+  'ctx.weapon_options': { contexts: ['setup'], note: 'Feature components only; per-weapon options map.' },
   'ctx.key': {
     contexts: ['simulation'],
     note: "The active turn's player holding one of this component's declared actions; rebinding is local.",

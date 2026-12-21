@@ -316,13 +316,18 @@ an older DLL.
   rendered frame; `kept:boxes`, `kept:quads`, `kept:clear`, `kept:remove`,
   `kept.count` and `kept.visible` fill and manage it.
 - `mine:disarm()` stops a counting mine and restores its built fuse;
-  `object.wind` reads and writes a stock object's wind factor.
+  `mine.proximity` reads and writes whether WA's proximity check triggers a
+  stock mine (`nil` for other objects; writes require simulation callbacks;
+  turning it back on restores the built flags); `object.wind` reads and writes
+  a stock object's wind factor.
 - `a.light` and `wa.fog.light` take `color = 0xRRGGBB` (light mode only).
 - `worm:release(vx, vy, { tumble, suppress_auto_parachute, landed })`: `landed`
   counts the worm as having touched land (the Swim Suit's water).
-- `wa.sound.play({ x, y }, sound [, flags])` plays a stock sound or pack WAV
-  at a point with no body and returns a voice (`v:move(x, y)`); at most 128
-  point sounds at once, and a speech line refuses a point.
+- `wa.sound.play({ x, y }, sound [, flags | { flags, pitch }])` plays a stock
+  sound or pack WAV at a point with no body and returns a voice (`v:move(x, y)`);
+  at most 128 point sounds at once, and a speech line refuses a point. `pitch`
+  is `-24..24` semitones and applies only to numeric stock sound IDs (passing
+  `pitch` with a string path raises an error).
 - `wa.sound.loop(target, path, { volume, pitch, fade_ms })` loops a pack WAV
   at a worm, actor or object and returns a `LoopHandle` (`h:set`, `h:stop`).
 - `m.is_bit` on `wa.on.missile_frame`, `ev.is_bit` on `wa.on.missile_contact`
@@ -349,10 +354,14 @@ an older DLL.
   assumed: `[[components.keys]]` in `mod.toml` (`key`, `label`, optional
   `description`, `default`) declares up to 256 actions a match, and the install
   parameter reads them with `ctx.key(name)`, `ctx.key_now(name)` and
-  `ctx.key_label(name)`. Each machine binds its own physical key on the loader's
-  Keybinds page (or `[keys."<component>"]` in `wormbench.toml`), so a rebind
-  stays local: the slots travel the lockstep, the key does not. `ctx.key_label`
-  is for HUD text only. An undeclared name is an error.
+  `ctx.key_label(name)` (alongside the existing install-context fields/helpers
+  `ctx.id`, `ctx.bundle`, `ctx.type`, `ctx.selected`, `ctx.weapons`,
+  `ctx.placed`, `ctx.position`, `ctx.launch_only`, `ctx.data`, `ctx.option`,
+  `ctx.options`, and `ctx.weapon_options`). Each machine binds its own physical
+  key on the loader's Keybinds page (or `[keys."<component>"]` in
+  `wormbench.toml`), so a rebind stays local: the slots travel the lockstep,
+  the key does not. `ctx.key_label` is for HUD text only. An undeclared name
+  is an error.
 - KeySync and the action keys share the wire budget (4 dirty 32-key banks a
   frame) and the replay: a match that watches keys or declares actions writes a
   format v8 trailer with `keys` and `acts` sections, where a match with neither

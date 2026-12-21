@@ -624,6 +624,7 @@ const LIGHT_SPEC: TableDoc = {
     { name: 'shadow_cast', kind: 'bool', description: 'Whether the light casts shadows. Defaults from `kind`.' },
     { name: 'seen_by', kind: 'enum', type: '"owner" | "everyone"', values: [['owner', 'owner'], ['everyone', 'everyone']], description: 'Who sees the light. Default `owner` (owning worm\'s side per `view_ownership`, or everyone if unowned).' },
     { name: 'discover', kind: 'bool', description: 'Record terrain memory where lit. Requires `seen_by = "owner"`; dark and shadow lights never record memory.' },
+    { name: 'color', kind: 'int', type: '0xRRGGBB', description: 'Optional light tint colour (24-bit RGB).' },
     { name: 'strength', kind: 'int', type: '0..255', description: 'Strength of a dark or shadow light.' },
     { name: 'owner_strength', kind: 'int', type: '0..255', description: 'Strength seen by the owner\'s side (dark and shadow only).' },
     { name: 'reach', kind: 'int', type: '0..700 px', description: 'Maximum cast reach. `circle` (<= `reach`) sets how far darkness spreads inside it.' },
@@ -648,13 +649,29 @@ const FOG_SETTINGS: TableDoc = {
   note:
     'Call `wa.fog.defaults()` for the full list of settings and defaults. Invalid keys or values error without changing the fog.',
   fields: [
-    { name: 'circle_radius', kind: 'number', type: 'px', description: 'Radius of the lit circle.' },
-    { name: 'cone_width', kind: 'number', type: 'degrees', description: 'Width of a directional cone.' },
-    { name: 'cone_length', kind: 'number', type: 'px', description: 'Length of a directional cone.' },
-    { name: 'shadow_cast', kind: 'bool', description: 'Lights cast shadows.' },
-    { name: 'discover', kind: 'bool', description: 'Lights record terrain memory.' },
-    { name: 'view_ownership', kind: 'enum', type: 'fog ownership mode', description: 'Whether each side sees only its own lights or everyone\'s.' },
-    { name: 'fog_floor', kind: 'int', type: 'percent', description: 'Minimum brightness everywhere. 100 fully lights the map and disables terrain memory.' },
+    { name: 'circle_radius', kind: 'number', type: 'px', description: 'Worm awareness circle radius. Default 250.' },
+    { name: 'cone_width', kind: 'number', type: 'degrees', description: 'Worm aim cone width. Default 45.' },
+    { name: 'cone_length', kind: 'number', type: 'px', description: 'Worm aim cone reach. Default 0.' },
+    { name: 'shadow_cast', kind: 'bool', description: 'Terrain blocks worm vision. Default true.' },
+    { name: 'discover', kind: 'enum', type: 'off | texture | live | premapped', description: 'Terrain memory mode. Default texture (1).' },
+    { name: 'view_ownership', kind: 'enum', type: 'alliance | active | everyone', description: 'Whose vision lights the map. Default active (1).' },
+    { name: 'animal_circle_radius', kind: 'number', type: 'px', description: 'Animal awareness circle radius. Default 150.' },
+    { name: 'animal_cone_length', kind: 'number', type: 'px', description: 'Animal cone reach. Default 0.' },
+    { name: 'animal_cone_width', kind: 'number', type: 'degrees', description: 'Animal cone width. Default 45.' },
+    { name: 'proj_circle', kind: 'number', type: 'px', description: 'Projectile awareness padding. Default 5.' },
+    { name: 'proj_cone_length', kind: 'number', type: 'px', description: 'Projectile cone reach. Default 0.' },
+    { name: 'proj_cone_width', kind: 'number', type: 'degrees', description: 'Projectile cone width. Default 45.' },
+    { name: 'proj_shadow_cast', kind: 'bool', description: 'Projectile vision casts shadows. Default false.' },
+    { name: 'explosion_circle', kind: 'number', type: 'px', description: 'Explosion light radius. Default 40.' },
+    { name: 'explosion_shadow_cast', kind: 'bool', description: 'Explosion light casts shadows. Default true.' },
+    { name: 'crate_circle', kind: 'number', type: 'px', description: 'Crate awareness circle radius. Default 20.' },
+    { name: 'spectator_mode', kind: 'bool', description: 'Reveal the map to spectators. Default true.' },
+    { name: 'placement_vision', kind: 'bool', description: 'Map visible during worm placement. Default false.' },
+    { name: 'fog_floor', kind: 'int', type: '0..100 %', description: 'Minimum brightness everywhere. 100 fully lights the map and disables terrain memory. Default 0.' },
+    { name: 'explosion_ownership', kind: 'enum', type: 'everyone | active', description: 'Who sees explosion light. Default everyone (0).' },
+    { name: 'proj_ownership', kind: 'enum', type: 'everyone | active', description: 'Who sees projectile light. Default everyone (0).' },
+    { name: 'crate_shadow_cast', kind: 'bool', description: 'Crate vision casts shadows. Default true.' },
+    { name: 'hide_enemy_hud', kind: 'bool', description: 'Hide other sides\' HUD. Default false.' },
   ],
 };
 
@@ -970,17 +987,15 @@ const HUD_UTILITIES: TableDoc = {
 const SOUND_PLAY: TableDoc = {
   tableDoc: true,
   id: 'wa.sound.play',
-  title: 'Sound playback',
-  summary: 'Plays a WAV from a worm or actor, or from a world point, with optional pitch and flags.',
+  title: 'Sound playback options',
+  summary: 'Optional third argument of `wa.sound.play(target, id, opts)`: pitch offset and WA sound flags.',
   usedBy: ['wa.sound.play'],
   source: 'crates/lua-host/src/spawn.rs (bind_sound, sound_point)',
-  note: 'Client-local; safe in any callback. Sounds are not synchronized and never affect the simulation.',
-  example: 'local voice = wa.sound.play(worm, "soundbank/Weapons/Bazooka", { pitch = 2 })',
+  note: 'Client-local; safe in any callback. Returns a movable `SoundVoice` only when `target` is a `{ x, y }` point (entity targets return `nil`). `pitch` works only when `id` is a numeric stock sound ID; passing `pitch` with a string path raises an error.',
+  example: 'wa.sound.play(worm, 12, { pitch = 2, flags = 8 })',
   fields: [
-    { name: 'emitter', kind: 'any', type: 'worm | actor | { x, y }', required: true, description: 'First argument: an entity the sound follows, or a point to play from.' },
-    { name: 'sound', kind: 'string', type: 'soundbank/Bank/Line | pack WAV', description: 'Stock voice name or a pack-relative WAV path.' },
-    { name: 'pitch', kind: 'int', type: '-12..12 semitones', description: 'Playback pitch offset.' },
-    { name: 'flags', kind: 'int', description: 'WA sound flags passed through to the stock voice.' },
+    { name: 'pitch', kind: 'number', type: '-24..24 semitones', description: 'Playback pitch offset in semitones (numeric stock sound IDs only).' },
+    { name: 'flags', kind: 'int', description: 'WA sound flags passed through to the voice. Default 8.' },
   ],
 };
 
@@ -1593,6 +1608,94 @@ const HUD_MESSAGE_TOP_OPTS: TableDoc = {
   ],
 };
 
+const WORLD_EXPLODE: TableDoc = {
+  tableDoc: true,
+  id: 'wa.world.explode',
+  title: 'World explosion',
+  summary: 'Triggers a WA explosion at `(x, y)` without needing a live actor.',
+  usedBy: ['wa.world.explode'],
+  source: 'crates/lua-host/src/spawn.rs (world.explode)',
+  note: 'Simulation callbacks only. `owner` defaults to the callback\'s own worm/actor; pass `"none"` for an unowned blast.',
+  example: 'wa.world.explode({ x = 400, y = 300, owner = "none", damage = 45 })',
+  fields: [
+    { name: 'x', kind: 'number', type: 'px', required: true, description: 'Blast centre X.' },
+    { name: 'y', kind: 'number', type: 'px', required: true, description: 'Blast centre Y.' },
+    { name: 'owner', kind: 'handle', type: 'worm | actor | "none"', description: 'Owning entity for kill credit, or `"none"` for unowned.' },
+    { name: 'damage', kind: 'int', type: '0..10000', description: 'Explosion damage. Default 50.' },
+    { name: 'id', kind: 'int', type: '0..10000', description: 'Explosion ID (crater/effect style). Default 100.' },
+    { name: 'below', kind: 'bool', description: 'Whether terrain below water can be cratered. Default true.' },
+  ],
+};
+
+const WORLD_COLLIDES: TableDoc = {
+  tableDoc: true,
+  id: 'wa.world.collides',
+  title: 'Circle collision query',
+  summary: 'Tests whether a circle at `(x, y)` overlaps terrain or matching objects.',
+  usedBy: ['wa.world.collides'],
+  source: 'crates/lua-host/src/spawn.rs (world.collides)',
+  note: 'Safe in any callback. Returns `(hit, object_or_nil)`.',
+  example: 'local hit, obj = wa.world.collides({ x = 400, y = 300, radius = 12, with = { "land", "worms" } })',
+  fields: [
+    { name: 'x', kind: 'number', type: 'px', required: true, description: 'Circle centre X.' },
+    { name: 'y', kind: 'number', type: 'px', required: true, description: 'Circle centre Y.' },
+    { name: 'radius', kind: 'number', type: 'px', required: true, description: 'Circle radius.' },
+    { name: 'with', kind: 'table', type: 'string[]', description: 'Target list (same names as `wa.world.trace`).' },
+    { name: 'ignore', kind: 'handle', type: 'entity | entity[]', description: 'Entity or array of entities to skip.' },
+  ],
+};
+
+const LAND_SET_INDESTRUCTIBLE: TableDoc = {
+  tableDoc: true,
+  id: 'wa.land.set_indestructible',
+  title: 'Indestructible terrain region',
+  summary: 'Marks a circle, rectangle, or polygon outline of terrain indestructible.',
+  usedBy: ['wa.land.set_indestructible'],
+  source: 'crates/lua-host/src/spawn.rs (land_shape)',
+  note: 'Simulation callbacks only. All coordinates and radii are in pixels.',
+  example: 'wa.land.set_indestructible({ shape = "circle", x = 400, y = 300, radius = 64 })',
+  fields: [
+    { name: 'shape', kind: 'enum', type: '"circle" | "rectangle" | "outline"', required: true, values: [['circle', 'circle'], ['rectangle', 'rectangle'], ['outline', 'outline']], description: 'Region geometry.' },
+    { name: 'x', kind: 'number', type: 'px', description: 'Circle centre X (`shape = "circle"`).' },
+    { name: 'y', kind: 'number', type: 'px', description: 'Circle centre Y (`shape = "circle"`).' },
+    { name: 'radius', kind: 'number', type: 'px (> 0)', description: 'Circle radius (`shape = "circle"`).' },
+    { name: 'x1', kind: 'number', type: 'px', description: 'Rectangle left X (`shape = "rectangle"`).' },
+    { name: 'y1', kind: 'number', type: 'px', description: 'Rectangle top Y (`shape = "rectangle"`).' },
+    { name: 'x2', kind: 'number', type: 'px', description: 'Rectangle right X, must exceed `x1` (`shape = "rectangle"`).' },
+    { name: 'y2', kind: 'number', type: 'px', description: 'Rectangle bottom Y, must exceed `y1` (`shape = "rectangle"`).' },
+    { name: 'points', kind: 'table', type: '{ x, y }[] (3..1024)', description: 'Polygon vertices (`shape = "outline"`).' },
+  ],
+};
+
+const HUD_LINE_OPTS: TableDoc = {
+  tableDoc: true,
+  id: 'wa.hud.line',
+  title: 'HUD line options',
+  summary: 'Optional second argument of `wa.hud.line(text, opts)`: font and colour.',
+  usedBy: ['wa.hud.line'],
+  source: 'crates/lua-host/src/hud_draw.rs (font_and_colour)',
+  note: 'Call inside `wa.on.hud` only.',
+  example: 'wa.hud.line("Score: 10", { font = "medium", color = "yellow" })',
+  fields: [
+    { name: 'font', kind: 'enum', type: '"small" | "standard" | "medium"', values: [['small', 'small'], ['standard', 'standard'], ['medium', 'medium']], description: 'HUD font size. Default `standard`.' },
+    { name: 'color', kind: 'enum', type: '"white" | "grey" | "red" | "blue" | "green" | "yellow" | "purple" | "cyan"', values: [['white', 'white'], ['grey', 'grey'], ['red', 'red'], ['blue', 'blue'], ['green', 'green'], ['yellow', 'yellow'], ['purple', 'purple'], ['cyan', 'cyan']], description: 'HUD text colour. Default `white`.' },
+  ],
+};
+
+const CAMERA_FOLLOW_OPTS: TableDoc = {
+  tableDoc: true,
+  id: 'wa.camera.follow',
+  title: 'Camera follow options',
+  summary: 'Optional second argument of `wa.camera.follow("owned", opts)`.',
+  usedBy: ['wa.camera.follow'],
+  source: 'crates/lua-host/src/camera.rs (camera.follow)',
+  note: 'Only valid when the first argument is `"owned"` (`"all"` rejects an options table).',
+  example: 'wa.camera.follow("owned", { public = false })',
+  fields: [
+    { name: 'public', kind: 'bool', description: 'Whether unowned objects still move the camera. Default true.' },
+  ],
+};
+
 /** Every documented table shape, in the order the tree shows them. */
 export const TABLE_DOCS: TableDoc[] = [
   LAUNCH,
@@ -1607,6 +1710,8 @@ export const TABLE_DOCS: TableDoc[] = [
   ASSETS_LOAD,
   WORLD_SWEEP,
   WORLD_BLAST,
+  WORLD_EXPLODE,
+  WORLD_COLLIDES,
   MAGNETISM_FIELD,
   CRATE_SPAWN,
   CRATE_ODDS,
@@ -1614,6 +1719,7 @@ export const TABLE_DOCS: TableDoc[] = [
   CRATE_DROP,
   HUD_TRAY,
   HUD_UTILITIES,
+  HUD_LINE_OPTS,
   SOUND_PLAY,
   WEAPONS_FIRE,
   DRAW_TILES,
@@ -1621,6 +1727,7 @@ export const TABLE_DOCS: TableDoc[] = [
   DRAW_PUFFS,
   LAND_CUT,
   LAND_STAMP,
+  LAND_SET_INDESTRUCTIBLE,
   MINE_SPAWN,
   OIL_SPAWN,
   CURSOR_SPAWN,
@@ -1643,6 +1750,7 @@ export const TABLE_DOCS: TableDoc[] = [
   DRAW_TRAIL,
   VIEW_RIPPLE,
   SOUND_LOOP_OPTS,
+  CAMERA_FOLLOW_OPTS,
   CAMERA_LOOK_OPTS,
   PERF_ENABLE_OPTS,
   HUD_MESSAGE_TOP_OPTS,
