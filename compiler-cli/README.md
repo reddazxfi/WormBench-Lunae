@@ -1,6 +1,6 @@
 # wbcheck: check WormBench mods without the game
-# SUPPORTS 1.0.0 API 5.0 - LATER VERSIONS WILL WARN A LOT
-# NOT SOURCE OF TRUTH - VIBE CODED - TRUST EXISTING MODS UNDER PX OVER THIS
+# SUPPORTS 1.1.0 API 5.0 - LATER VERSIONS WILL WARN A LOT If the checker is stale.
+# TRUST WORKING MODS UNDER WF-LIB OVER THIS In case of a possible false-positive.
 
 Catch the mistakes that break a mod pack **before** you load it: syntax errors,
 typos in engine calls, names that read as `nil`, and ~ the important ones ~ the
@@ -14,14 +14,14 @@ and you do not need to run a match.
 C:\Games\Worms\Mods> check-mods.bat
 
 mods\mymod\rules.lua:12:5: warning[wa-namespace-typo] wa.repalce is not an engine API.
-    = `wa.repalce` does not exist in WormBench 1.0.0.
+    = `wa.repalce` does not exist in WormBench 1.1.0.
 
 mods\mymod\rules.lua:44:1: error[lockstep-rng] math.random() is not lockstep-safe. It is
     seeded per-client, so each peer draws a different number and the match
     desyncs. Use wa.random(min, max) to draw from the shared lockstep RNG, or a
     counter seeded deterministically from the turn number.
 
-checked 3 file(s): 1 error(s), 1 warning(s), 0 note(s) (WormBench 1.0.0)
+checked 3 file(s): 1 error(s), 1 warning(s), 0 note(s) (WormBench 1.1.0)
 ```
 
 ---
@@ -108,10 +108,10 @@ Run `wbcheck --help`. The ones you are most likely to want:
 
 ## Known limits
 
-- The engine API tables are pinned to **WormBench 1.0.0**. A newer engine may
+- The engine API tables are pinned to **WormBench 1.1.0**. A newer engine may
   have calls this build does not know about; it will not invent them. The tables
   are generated from the editor's definitions and checked against the current
-  1.0.0 `verbs.md` surface plus the 1.0.0 release notes (camera, handle
+  1.1.0 `verbs.md` surface plus the release notes (camera, handle
   lifetime). The older vendored engine snapshot cannot be re-run here, so a
   newly added verb is covered by the release list, not by a live engine call.
 - A **world object** (`mine:`, `drum:`, `crate:`, …) is really several classes

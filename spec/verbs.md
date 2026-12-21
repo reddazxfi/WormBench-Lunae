@@ -33,7 +33,7 @@ In a weapon's install: gives the weapon its record, art and behaviour (see [Clai
 
 `wa.weapons.launch{ weapon, owner, x, y, vx, vy, missile, clusters }`
 
-Fires a real WA missile: a placed custom weapon or `stock.<name>`. missile = { ... } and clusters = { ... } change that shot's record fields (fuse, sprite, explosion.power, burst, ...). Since 0.9.8, also a weapon a component [`launches`](launches.md) that the profile doesn't place.
+Fires a real WA missile: a placed custom weapon or `stock.<name>`. missile = { ... } and clusters = { ... } change that shot's record fields (fuse, sprite, explosion.power, burst, ...). Since 0.9.8, also a launch-only weapon declared in `mod.toml` (`launches = [...]`) that the profile doesn't place.
 
 Units: position px · speed px/frame · fuse, countdown ms
 
@@ -65,7 +65,7 @@ Units: position px
 
 `wa.weapons.data(weapon)`
 
-A weapon's record as the claim's named tables, with fires.as naming its family: a placed weapon's as this round has it, WA's untouched one for a `stock.<name>` not on the panel. Since 0.9.8, also the record of a weapon only [launched](launches.md).
+A weapon's record as the claim's named tables, with fires.as naming its family: a placed weapon's as this round has it, WA's untouched one for a `stock.<name>` not on the panel. Since 0.9.8, also the record of a launch-only weapon (`launches = [...]` in `mod.toml`).
 
 ### `wa.weapons.retarget`
 
@@ -583,7 +583,7 @@ Bodies the pack controls: spawn them, move them, draw them.
 
 `wa.actors.spawn{ sprite, x, y, ... }`
 
-Creates a native WA actor. An actor has only what its spawn names: no gravity, collision, looping, drowning or persisting otherwise, with a brain or without. `body = { physics, shape, hits, `hit_by`, [`pushed_by`](#bodypushed_by), layer, mask }` chooses its outline, outgoing movement, incoming attackers, how hard what runs into it pushes it, its WA collision layer ("object" or "missile") and the mask it stamps. shape is worm (default), missile, sprite (registered sprite frame zero), or a pack-relative image path; a bare image uses no sprite slot and works with sprite=false. hits defaults to {}; `hit_by` defaults to `"all"`. Without a `body` nothing collides with the actor or hits it. Other keys: sprite, x, y, vx, vy, origin, owner, gravity (a factor, 1 normal and 0 none), `damage_terrain`, `damage_worms`, drown, persist, visible, loop, magnetic, grab (true, false, "worm" or "projectile": what a tool that picks things up may do with it), cursor, explode, visibility (a worm: draw only where it is visible), on = { frame, land, hit, touched, contact } (a frame call after `a:sleep` carries ev.slept, the calls skipped). owner is a worm or actor; left out, a simulation callback's own worm or actor. `owner = "none"` spawns an actor of no team (Project X's team 0), as one whose owner WA freed: what it fires, launches, lays or blasts is no team's. Without either, the spawn errors. A spawn's kind, from, on_explode, collide*, as_object, screen, cluster, shape, solid and mask* keys are errors that name the new form.
+Creates a native WA actor. An actor has only what its spawn names: no gravity, collision, looping, drowning or persisting otherwise, with a brain or without. `body = { physics, shape, hits, hit_by, pushed_by, layer, mask }` (see [`body.pushed_by`](#bodypushed_by)) chooses its outline, outgoing movement, incoming attackers, how hard what runs into it pushes it, its WA collision layer ("object" or "missile") and the mask it stamps. shape is worm (default), missile, sprite (registered sprite frame zero), or a pack-relative image path; a bare image uses no sprite slot and works with sprite=false. hits defaults to {}; `hit_by` defaults to `"all"`. Without a `body` nothing collides with the actor or hits it. Other keys: sprite, x, y, vx, vy, origin, owner, gravity (a factor, 1 normal and 0 none), `damage_terrain`, `damage_worms`, drown, persist, visible, loop, magnetic, grab (true, false, "worm" or "projectile": what a tool that picks things up may do with it), cursor, explode, visibility (a worm: draw only where it is visible), on = { frame, land, hit, touched, contact } (a frame call after `a:sleep` carries ev.slept, the calls skipped). owner is a worm or actor; left out, a simulation callback's own worm or actor. `owner = "none"` spawns an actor of no team (Project X's team 0), as one whose owner WA freed: what it fires, launches, lays or blasts is no team's. Without either, the spawn errors. A spawn's kind, from, on_explode, collide*, as_object, screen, cluster, shape, solid and mask* keys are errors that name the new form.
 
 Units: position px
 
@@ -795,8 +795,6 @@ By kind (weapon, super, utility), every weapon a crate may bring now and its % o
 
 Sets weapons' shares of their kind's crates as a profile's `crate_pct` does; `false` returns one to sharing the rest. Spawned, mystery and Crate Shower crates go by the new shares from then on. Lasts until the round ends. Simulation callbacks only.
 
-Units: position px
-
 ### `wa.mines.spawn`
 
 `wa.mines.spawn{ owner, x, y, vx, vy, fuse, arm, damage, radius, dud_proof, triggered, terrain_keep_speed_pct, on_contact }`
@@ -851,11 +849,11 @@ A cursor actor for click weapons.
 
 ### Object fields
 
-x, y, vx, vy read and write; id, kind, team, alliance and alive read only (alive is false once WA freed it); `is_bit` on a live stock missile (whether it is a cluster bit; nil for anything else); fuse on mines (read, and written from simulation callbacks: -1 rolls it when the mine triggers, else 0..10000 ms); gravity on mines, crates, oil drums, missiles, arrows and graves (read and write from simulation callbacks: 1 WA's normal, 0 none, Project X's GravityFactor); wind on the same kinds (read and write from simulation callbacks: 1 WA's normal, 0 none; a missile's is its weapon's wind effect); `worm_id` on graves; damage and `max_damage` on oil drums, visible on drums, mines and arrows, and frame and weapon on arrows (the frame of sprite 46 WA drew into the land, 0 to 31, and the weapon id that fired it; nil for a spawned arrow). visible false: WA stops drawing it, a mine's countdown included, so a pack can draw its own or hide it; WA still moves and explodes it.
+x, y, vx, vy read and write; id, kind, team, alliance and alive read only (alive is false once WA freed it); `is_bit` on a live stock missile (whether it is a cluster bit; nil for anything else); fuse on mines (read, and written from simulation callbacks: -1 rolls it when the mine triggers, else 0..10000 ms); `proximity` on mines (read and write from simulation callbacks: boolean, whether the mine triggers when a worm comes near; nil on other objects); gravity on mines, crates, oil drums, missiles, arrows and graves (read and write from simulation callbacks: 1 WA's normal, 0 none, Project X's GravityFactor); wind on the same kinds (read and write from simulation callbacks: 1 WA's normal, 0 none; a missile's is its weapon's wind effect); `worm_id` on graves; damage and `max_damage` on oil drums, visible on drums, mines and arrows, and frame and weapon on arrows (the frame of sprite 46 WA drew into the land, 0 to 31, and the weapon id that fired it; nil for a spawned arrow). visible false: WA stops drawing it, a mine's countdown included, so a pack can draw its own or hide it; WA still moves and explodes it.
 
 Units: x, y px · vx, vy px/frame · fuse ms
 
-Also: `object.x`, `object.y`, `object.vx`, `object.vy`, `object.id`, `object.kind`, `object.team`, `object.alliance`, `object.alive`, `object.is_bit`, `mine.fuse`, `grave.worm_id`, `drum.damage`, `drum.max_damage`, `drum.visible`, `object.gravity`, `object.wind`, `mine.visible`, `arrow.visible`, `arrow.frame`, `arrow.weapon`
+Also: `object.x`, `object.y`, `object.vx`, `object.vy`, `object.id`, `object.kind`, `object.team`, `object.alliance`, `object.alive`, `object.is_bit`, `mine.fuse`, `mine.proximity`, `grave.worm_id`, `drum.damage`, `drum.max_damage`, `drum.visible`, `object.gravity`, `object.wind`, `mine.visible`, `arrow.visible`, `arrow.frame`, `arrow.weapon`
 
 ### `object:hit`
 
@@ -877,7 +875,7 @@ Units: px/frame
 
 `object:remove()`
 
-Frees a missile, arrow, mine, oil drum or grave without a blast: a drum goes with no fires and no [`wa.on.oil_explode.`](#waonoil_explode) A grave frees as `grave:revive` does (DLLs up to 1.0.0 return false for a grave). Returns whether it did. Simulation callbacks only.
+Frees a missile, arrow, mine, oil drum or grave without a blast: a drum goes with no fires and no [`wa.on.oil_explode`](#waonoil_explode). A grave frees as `grave:revive` does (DLLs up to 1.0.0 return false for a grave). Returns whether it did. Simulation callbacks only.
 
 ### `object:warp`
 
@@ -1114,7 +1112,7 @@ Names are case-insensitive and trimmed:
 
 Codes are accepted as a number 0..255, or as a string prefixed `#` for decimal or `0x` for hex (`"#75"`, `"0x4B"`). Careful: a string of one digit is a key and two or more digits is a decimal code, so `"75"` is `0x4B` and `"16"` is Shift. Prefer the integer.
 
-Reserved and refused, by name or by code: `0x00`, the three primary mouse buttons `0x01`-`0x03` (pointer sync carries those), Escape `0x1B` (so `esc` parses but is refused), Print Screen `0x2C`, the Windows keys `0x5B`/`0x5C`, and Sleep `0x5F`. An unknown name raises `wa.keys.watch: unknown key name '...'`; a reserved one raises `wa.keys.watch: key 'esc' (0x1b) is reserved and cannot be watched`.
+Reserved and refused, by name or by code: `0x00`, the left and right mouse buttons and `VK_CANCEL` (`0x01`-`0x03`; pointer sync carries left/right, while `mb3`/`middle` `0x04` and `mb4`/`mb5` are allowed), Escape `0x1B` (so `esc` parses but is refused), Print Screen `0x2C`, the Windows keys `0x5B`/`0x5C`, and Sleep `0x5F`. An unknown name raises `wa.keys.watch: unknown key name '...'`; a reserved one raises `wa.keys.watch: key 'esc' (0x1b) is reserved and cannot be watched`.
 
 Loading `wkRemapKeys.dll` claims physical keys in `RemapKeys.ini`: such a key is still accepted, but it reads false for the whole match.
 
@@ -1550,7 +1548,7 @@ The screen's width and height in pixels (0, 0 before the first frame is drawn). 
 
 `wa.hud.key(name)`
 
-Whether this machine's key is held now, read live from its keyboard: a letter a..z, a digit 0..9, shift, ctrl, alt or tab. Not synchronized: each machine reads its own, so only what it draws may follow it. False while the chat box or the Esc menu is open, or WA isn't the window in front. Inside `wa.on.hud` only.
+Whether this machine's key is held now, read live from its keyboard: a lowercase letter `a`..`z` (case-sensitive; uppercase errors), a digit `0`..`9`, `shift`, `ctrl`, `alt` or `tab`. Not synchronized: each machine reads its own, so only what it draws may follow it. False while the chat box or the Esc menu is open, or WA isn't the window in front. Inside `wa.on.hud` only.
 
 ### `wa.hud.reserve`
 
@@ -1598,8 +1596,6 @@ Also: `message_top`
 
 Puts a team's weapon, or a few letters, in the HUD tray: cells at the top right in the weapon panel's look (icon, the team's ammo and delay), oldest at the right, each sliding in. `text` (1 to 4 bytes) gives a cell with just that text and no ammo check. `key` (up to 8 bytes) shows in a strip under the cell. Shown only on that team's turn, to `to` (coalition by default, active, all). `greyed` darkens the cell as a delay does. Adding it again returns the same entry. The handle's `set{ key, lit, progress, greyed }` changes what it names; lit draws a yellow border and holds the entry, progress (0..1) a bar along its bottom. `remove()`, `is_open()`. Dropped once the team has none left, unless lit; a text cell stays until removed. Drawn over the fog and WA's HUD on the GPU layer (`Direct3D` 9 shader), never rippled or zoomed; the FPS counter sits under it. At most 32.
 
-Units: px
-
 Also: `hud.tray`
 
 ### `wa.hud.utilities`
@@ -1618,7 +1614,7 @@ Also: `hud.utilities`
 
 `wa.hud.window{ text | lines, x, y, align, font, color, border, max_width, to, alliance, over_panel }`
 
-A text window in WA's own fonts and box style, sized to its text, open until closed or the match ends; returns a handle. text takes \\n line breaks; lines = { `"a"`, { `"b"`, color = `"yellow"` } } colours lines. font: small, standard (the round timer's) or medium. color and border: white, grey, red, blue, green, yellow, purple, cyan; border `"none"`. `max_width` wraps at spaces. align names the box's and the screen's point x, y offset it from (`top_left` ... `bottom_right`, center). to / alliance as [`message_top`](#wahudmessage_top), taken when given. Fades out while the weapon panel is open unless `over_panel` = true. Drawn over WA's HUD on the GPU layer (`Direct3D` 9 shader). At most 32 open.
+A text window in WA's own fonts and box style, sized to its text, open until closed or the match ends; returns a handle. text takes `\n` line breaks; lines = { `"a"`, { `"b"`, color = `"yellow"` } } colours lines. font: small, standard (the round timer's) or medium. color and border: white, grey, red, blue, green, yellow, purple, cyan; border `"none"`. `max_width` wraps at spaces. align names the box's and the screen's point x, y offset it from (`top_left` ... `bottom_right`, center). to / alliance as [`message_top`](#wahudmessage_top), taken when given. Fades out while the weapon panel is open unless `over_panel` = true. Drawn over WA's HUD on the GPU layer (`Direct3D` 9 shader). At most 32 open.
 
 Units: px
 
@@ -1850,7 +1846,15 @@ Removes a free light.
 
 ## Rules and utilities
 
-Per-worm inventories, deterministic randomness and ordering, profiling and logging.
+Install context, per-worm inventories, deterministic randomness and ordering, profiling and logging.
+
+### `ctx` (install context)
+
+`install(ctx)`
+
+The per-component table passed to `install(ctx)` (see also [MODDING.md](../MODDING.md#what-ctx-is)): `ctx.id` (component id), `ctx.bundle` (bundle id), `ctx.type` (`"weapon"` or `"feature"`), `ctx.selected(id)` (whether a component is selected), `ctx.weapons` (map of placed weapons by id), `ctx.placed` (placed weapons in slot order, safe for `ipairs`), `ctx.position` (weapon only: `{ row, column }`, or `nil` if launch-only), `ctx.launch_only` (weapon only: `true` when launched without a panel slot), `ctx.data` (weapon only: merged weapon defaults + profile overrides), `ctx.option(key)` (one declared option; errors if undeclared), `ctx.options` (all options for this component), `ctx.weapon_options` (feature only: per-weapon options by weapon id), plus [`ctx.key`](#ctxkey), [`ctx.key_now`](#ctxkey_now) and [`ctx.key_label`](#ctxkey_label) for declared actions.
+
+Also: `ctx.id`, `ctx.bundle`, `ctx.type`, `ctx.selected`, `ctx.weapons`, `ctx.placed`, `ctx.position`, `ctx.launch_only`, `ctx.data`, `ctx.option`, `ctx.options`, `ctx.weapon_options`
 
 ### `wa.teams.surrender`
 

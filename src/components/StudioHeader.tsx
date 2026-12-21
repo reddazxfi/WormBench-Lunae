@@ -96,7 +96,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 WormBench Lunae
               </span>
               <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-500 font-mono border border-amber-500/30">
-                v1.0.0 API 5
+                v1.1.0 API 5
               </span>
             </h1>
           </div>

@@ -46,7 +46,7 @@ const SEVERITY_WARNING: &str = "warning";
 /// compares only the SET of rule ids per file and never looks at severity.
 const SEVERITY_INFO: &str = "info";
 
-const ENGINE_VERSION: &str = "1.0.0";
+const ENGINE_VERSION: &str = "1.1.0";
 
 /// `wa.*` namespaces the engine installs only under a cargo feature, and so cannot
 /// appear in `engine_data.rs`'s function list.

@@ -312,7 +312,7 @@ function isNilGuarded(meaningful: Token[], i: number): boolean {
  * Only CALLS are checked (`wa.a.b(...)`). A bare `wa.a.b` on the right of an
  * assignment is a field write, not a call, and is left to the member checks.
  *
- * Warning, never error: BUILTIN_FUNCTIONS is pinned to WormBench 1.0 (API 5)
+ * Warning, never error: BUILTIN_FUNCTIONS is pinned to WormBench 1.1 (API 5)
  * and may lag the engine, so a key this build does not know is SUSPICIOUS, not
  * wrong.
  */
