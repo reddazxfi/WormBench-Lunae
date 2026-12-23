@@ -5,6 +5,7 @@ import {
   ClassDef,
 } from '../types/wormbench';
 import { WORM_STATES } from './wormStates';
+import { SCHEME_SETTINGS } from './schemeSettings';
 
 export const BUILTIN_VARIABLES: VariableDef[] = [
   {
@@ -13,6 +14,14 @@ export const BUILTIN_VARIABLES: VariableDef[] = [
     description: 'World state, time, physics queries, and dimensions.',
     scope: 'global',
     example: 'local sz = wa.world.size()',
+  },
+  {
+    name: 'wa.scheme',
+    type: 'table',
+    description:
+      'Read-only scheme settings for the match, by their profile `[scheme]` name: `wa.scheme.turn_time`, `wa.scheme.gravity`, `wa.scheme.rubberworm_gravity_type`. Values are as a profile writes them (a factor such as `gravity` in px/frame², `"unlimited"` for `turn_time`, names for choices); a setting left out reads as Intermediate\'s. Frozen from install onward, identical on every machine, and unaffected by mid-match changes (`wa.world.gravity()` reads the live value). Reading an unknown or WormBench-forced setting errors; writes are refused.',
+    scope: 'global',
+    example: 'local g = wa.scheme.gravity\nif wa.scheme.rubberworm_gravity_type ~= "unmodified" then ... end',
   },
   {
     name: 'wa.actors',
@@ -731,8 +740,10 @@ export const BUILTIN_ENUMERATIONS: EnumDef[] = [
       { name: 'proj_ownership', value: 'proj_ownership', description: 'Who sees projectile light: everyone or active. Default 0.' },
       { name: 'crate_shadow_cast', value: 'crate_shadow_cast', description: 'Crate vision shadow casting. Default 1.' },
       { name: 'hide_enemy_hud', value: 'hide_enemy_hud', description: 'Hide other sides HUD. Default 0.' },
+      { name: 'hide_enemy_pan', value: 'hide_enemy_pan', description: 'Play every positional sound from the middle during another side\'s turn. Default 0.' },
     ],
   },
+  SCHEME_SETTINGS,
 ];
 
 export const BUILTIN_FUNCTIONS: FunctionDef[] = [
@@ -1106,10 +1117,10 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
   {
     name: 'wa.actors.spawn',
     parameters: [
-      { name: 'spec', type: 'table', description: 'Spawn table: body = { physics, shape, hits, hit_by, pushed_by, layer, mask }, sprite, x, y, vx, vy, origin, owner, gravity, damage_terrain, damage_worms, drown, persist, visible, loop, magnetic, cursor, explode, on = { frame, land, hit, touched, contact }' }
+      { name: 'spec', type: 'table', description: 'Spawn table: body = { physics, shape, hits, hit_by, pushed_by, layer, mask = true | { worms, land, weapons, actors, rope, only_worms } }, sprite, x, y, vx, vy, origin, owner, gravity, damage_terrain, damage_worms, drown, persist, visible, loop, magnetic, cursor, explode, on = { frame, land, hit, touched, contact }' }
     ],
     returnType: 'ActorHandle',
-    description: 'Spawns a native WA actor with only the behaviors specified in the spawn table. `body` sets shape, outgoing movement, incoming attackers, push response, collision layer, and stamped mask. `owner` defaults to the callback worm or actor (`"none"` for neutral). `grab` (`true`, `false`, `"worm"`, or `"projectile"`) controls pickup tools. After `a:sleep`, the next frame event includes `ev.slept`. Simulation callbacks only.',
+    description: 'Spawns a native WA actor with only the behaviors specified in the spawn table. `body` sets shape, outgoing movement, incoming attackers, push response, collision layer, and stamped mask (`only_worms = true` beside `worms` makes an outline only worms collide with). `owner` defaults to the callback worm or actor (`"none"` for neutral). `grab` (`true`, `false`, `"worm"`, or `"projectile"`) controls pickup tools. `drown = true` frees the actor at the water, after its brain\'s frame there when it has one (`ev.in_water`, `a:in_water()`). After `a:sleep`, the next frame event includes `ev.slept`. Simulation callbacks only.',
     example: `local a = wa.actors.spawn({
   sprite = "sprites/blade.png",
   origin = "center",
@@ -1397,10 +1408,10 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
   {
     name: 'wa.fire.spawn',
     parameters: [
-      { name: 'spec', type: 'table', description: '{ owner = <worm|actor>, x = number, y = number, [vx], [vy], [count], [duration], [up_power], [damage], [damage_scale], [knock_scale], [tint = 0xRRGGBB] } (x/y in px, required; duration in ms; up_power native int; omitted fields use WA defaults)' }
+      { name: 'spec', type: 'table', description: '{ owner = <worm|actor>, x = number, y = number, [vx], [vy], [count], [duration], [up_power], [damage], [decay_mode = "at_turn_start" | "instant"], [damage_scale], [knock_scale], [tint = 0xRRGGBB] } (x/y in px, required; duration in ms; up_power native int; omitted fields use WA defaults)' }
     ],
     returnType: 'void',
-    description: 'Spawns stock fire entities (like Petrol Bomb flames). `owner` must be a worm or actor. Simulation callbacks only.',
+    description: 'Spawns stock fire entities (like Petrol Bomb flames). `decay_mode` is how its flames go out: `"at_turn_start"` (default, Petrol Bomb) or `"instant"` (Flamethrower, Napalm Strike, oil drum); `wa.fire.repel` moves only instant flames. `owner` must be a worm or actor. Simulation callbacks only.',
     example: 'wa.fire.spawn({ owner = worm, x = target.x, y = target.y, damage = 20 })',
   },
   {
@@ -1409,7 +1420,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
       { name: 'spec', type: 'table', description: '{ x, y, radius, power } (x/y and radius in px, radius 1..8192, power 0..1000; all fields required)' },
     ],
     returnType: 'int',
-    description: 'Pushes active WA flames within a circle using WA\'s flame blast response without creating a blast, sound, crater, or damage. Returns the number of flames affected. Simulation callbacks only.',
+    description: 'Pushes active WA flames within a circle using WA\'s flame blast response without creating a blast, sound, crater, or damage. Moves only instant flames. Returns the number of flames affected. Simulation callbacks only.',
     example: 'local moved = wa.fire.repel({ x = x, y = y, radius = 80, power = 40 })',
   },
   {
@@ -2221,6 +2232,7 @@ export const BUILTIN_CLASSES: ClassDef[] = [
       { name: 'weapon', kind: 'property', returnType: 'string | nil', description: 'For arrows: firing weapon ID, or nil for `wa.arrows.spawn` and other objects (read-only).' },
       { name: 'gravity', kind: 'variable', returnType: 'number | nil', description: 'Gravity scale factor (`1` normal, `0` none) on mines, crates, oil drums, missiles, arrows, and graves; nil on other objects. Writes require simulation callbacks.' },
       { name: 'wind', kind: 'variable', returnType: 'number | nil', description: 'Wind scale factor (`1` normal, `0` none) on mines, crates, oil drums, missiles, arrows, and graves; a missile\'s is its weapon\'s wind effect. Nil on other objects. Writes require simulation callbacks.' },
+      { name: 'normal_gravity', kind: 'variable', returnType: 'bool | nil', description: 'On mines, crates, oil drums, missiles, arrows, and graves: whether WA\'s normal gravity pulls it (`true`) or the scheme\'s RubberWorm gravity does (`false` while `wa.scheme.rubberworm_gravity_type` is not `"unmodified"`). Nil on other objects. Writes require simulation callbacks; `true` puts that object on normal gravity until it is gone, `false` gives it back to the scheme.' },
       { name: 'camera', kind: 'variable', returnType: 'nil | bool | int', description: 'Camera request override: `nil` uses stock behavior, `false` disables camera requests, `0..13` requests at that priority. `wa.camera.follow` still applies. Safe in any callback.' },
       { name: 'x', kind: 'variable', returnType: 'number', description: 'Position X in px' },
       { name: 'y', kind: 'variable', returnType: 'number', description: 'Position Y in px' },

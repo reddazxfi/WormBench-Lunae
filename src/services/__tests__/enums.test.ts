@@ -29,6 +29,7 @@ describe('builtin enumerations', () => {
       'wa.cpu.hold',
       'wa.panel.set_layout rows',
       'wa.fog.get channels',
+      'wa.scheme settings',
     ]);
   });
 

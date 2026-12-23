@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { parseAndValidate } from '../parser';
+import {
+  BUILTIN_CLASSES,
+  BUILTIN_ENUMERATIONS,
+  BUILTIN_VARIABLES,
+} from '../../data/wormbenchDefinitions';
+import { fieldAt, findTableDoc } from '../../data/tableDocs';
 
 /** Every rule a snippet raised. */
 const rulesOf = (src: string): string[] =>
@@ -115,6 +121,13 @@ describe('1.0 verb review: the new surface is real', () => {
     'local covered = wa.land.set_indestructible({ shape = "circle", x = 100, y = 200, radius = 32 })',
     'local function f(worm)\n  return worm:cure{ animation = true }\nend',
     'local function f(worm)\n  return worm:equip("stock.bazooka", { instant = false })\nend',
+    // Post-1.0 DLLs: wa.scheme, normal gravity, only_worms, fire decay, enemy pan, toggle off_key.
+    'local g = wa.scheme.gravity\nlocal turn = wa.scheme.turn_time\nlocal rw = wa.scheme.rubberworm_gravity_type',
+    'local function f(object)\n  object.normal_gravity = true\n  return object.normal_gravity\nend',
+    'local function f(worm)\n  return wa.actors.spawn({ owner = worm, body = { mask = { worms = true, only_worms = true } } })\nend',
+    'local function f(worm)\n  return wa.fire.spawn({ owner = worm, x = 0, y = 0, decay_mode = "instant" })\nend',
+    'wa.fog.set({ hide_enemy_pan = true })',
+    'wa.weapons.replace({ copy_from = "stock.bazooka", worm_sprites_toggle = { key = "plus_key", off_key = "minus_key", worm_sprites = {} } })',
   ];
 
   it.each(silent)('%s is real 1.0 API and produces no finding', (src) => {
@@ -238,5 +251,39 @@ describe('1.0 verb review: the removed surface is caught', () => {
     expect(
       parseAndValidate('wa.weapons.replace({ hold_as = "stock.grenade" })').diagnostics
     ).toEqual([]);
+  });
+});
+
+describe('post-1.0 engine surface in the editor tables', () => {
+  it('documents wa.scheme and every setting a profile may set', () => {
+    expect(BUILTIN_VARIABLES.some((v) => v.name === 'wa.scheme')).toBe(true);
+    const settings = BUILTIN_ENUMERATIONS.find((e) => e.name === 'wa.scheme settings');
+    expect(settings?.values).toHaveLength(103);
+    const names = settings!.values.map((v) => v.name);
+    expect(names).toEqual(expect.arrayContaining(['turn_time', 'gravity', 'rubberworm_gravity_type']));
+    expect(names).not.toContain('automatic_replays'); // WormBench forces it
+  });
+
+  it('documents object.normal_gravity as a WorldHandle variable', () => {
+    const cls = BUILTIN_CLASSES.find((c) => c.name === 'WorldHandle')!;
+    const member = cls.members.find((m) => m.name === 'normal_gravity');
+    expect(member?.kind).toBe('variable');
+    expect(member?.returnType).toContain('bool');
+  });
+
+  it('documents decay_mode, hide_enemy_pan, only_worms and drown', () => {
+    const fire = findTableDoc('wa.fire.spawn')!;
+    expect(fieldAt(fire, ['decay_mode'])?.kind).toBe('enum');
+    const fog = findTableDoc('wa.fog.set')!;
+    expect(fieldAt(fog, ['hide_enemy_pan'])?.kind).toBe('bool');
+    const spawn = findTableDoc('wa.actors.spawn')!;
+    expect(fieldAt(spawn, ['body', 'mask'])?.description).toContain('only_worms');
+    expect(fieldAt(spawn, ['drown'])?.description).toContain('ev.in_water');
+  });
+
+  it('documents worm_sprites_toggle.off_key and copy_from default Power', () => {
+    const spec = findTableDoc('wa.weapons.replace')!;
+    expect(fieldAt(spec, ['worm_sprites_toggle', 'off_key'])?.values?.[0]?.[0]).toBe('minus_key');
+    expect(fieldAt(spec, ['copy_from'])?.description).toContain('default Power');
   });
 });

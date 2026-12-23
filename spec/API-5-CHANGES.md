@@ -294,10 +294,11 @@ in `spec/verbs.md`, the editor tables and both Rust checkers.
 
 These are on the engine's `next-dll` branch after 1.0.0. The editor tables and
 both Rust checkers now know them, so they are documented and not reported as
-typos. These are additive DLL-only surface (`land.column`, the brush size and
-kept draws, `wa.teams.name`, `wa.cpu`, `wa.land.set_indestructible`,
-`worm:cure`, `worm:equip{ instant = false }`): test for them before calling on
-an older DLL.
+typos. These are additive DLL-only surface (`wa.scheme`, `object.normal_gravity`,
+`hide_enemy_pan`, `body.mask` `only_worms`, `wa.fire.spawn` `decay_mode`,
+`land.column`, the brush size and kept draws, `wa.teams.name`, `wa.cpu`,
+`wa.land.set_indestructible`, `worm:cure`, `worm:equip{ instant = false }`):
+test for them before calling on an older DLL.
 
 - `wa.map.info()`, `wa.map.objects([type])` and `wa.map.object(name)` expose the
   match's frozen map layer: size, theme and placed objects. `wa.map.deal()` is
@@ -404,6 +405,48 @@ an older DLL.
 - `object:remove()` also frees a grave (as `grave:revive` does; DLLs up to
   1.0.0 return false for one), and `worm:warp` always takes a walking worm out
   of its walk (through WA's SetState into falling).
+- `wa.scheme.<name>` reads a WSC setting of the match by its profile `[scheme]`
+  name (`turn_time`, `gravity`, `rubberworm_gravity_type`, ...) with the value
+  a profile writes; a setting left out reads as Intermediate's. It is frozen
+  from install on, read-only and identical on every machine; reading an unknown
+  or WormBench-forced setting errors. The editor's `wa.scheme settings` values
+  list every readable name.
+- `object.normal_gravity` on mines, crates, oil drums, missiles, arrows and
+  graves reads and writes whether WA's normal gravity pulls that object (`true`)
+  or the scheme's RubberWorm gravity does (`false` while
+  `wa.scheme.rubberworm_gravity_type` is not `"unmodified"`); nil on other
+  objects. Writes require simulation callbacks; `true` stays until the object
+  is gone, `false` gives it back to the scheme.
+- `body.mask` on `wa.actors.spawn` accepts `only_worms = true` beside `worms`
+  (optionally with `rope`): the outline stays out of the land grid and only
+  worms collide with it, a worm's own shots included. It is refused with
+  `weapons` or `actors`; `wa.world.trace` and `wa.land.column` don't meet it,
+  and `worm:fits` does.
+- `wa.fire.spawn` takes `decay_mode = "at_turn_start" | "instant"` (default
+  `"at_turn_start"`); `wa.fire.repel` moves only instant flames.
+- `drown = true` frees an actor with a brain too, after its frame call at the
+  water (`ev.in_water`, `a:in_water()`); 1.0 drowned only brainless actors and
+  still does when playing back a 1.0 recording.
+- `wa.fog.set`/`wa.fog.get`/`wa.fog.defaults` accept `hide_enemy_pan` (default
+  false): every positional sound plays from the middle during a turn of a side
+  the viewer doesn't own (between turns, the side that played last), keeping
+  its volume.
+- `worm_sprites_toggle` takes optional `off_key = "minus_key"`: `+` turns the
+  toggle on and `-` turns it off, instead of `+` flipping it; `worm_sprites = {}`
+  lets a weapon share the toggle with no sheets of its own.
+- `copy_from` copies a stock weapon at its default Power: a higher profile
+  Power or Upgraded switch changes the stock weapon, not the mod weapon copied
+  from it. A round's Lua and its state end with the round; only stockpiled
+  ammo, `carry` weapons past 70 and the profile outlive a round, and a new game
+  starts clean.
+- A Lua callback that loops forever is stopped at 50,000,000 loop steps and
+  calls (the mod files' top level and `install` together at match start,
+  500,000,000), raising an error at its file and line and logging once a match;
+  a `pcall` around the loop does not keep it going.
+- Map kind fields accept `length` (whole pixels from the object along its
+  `angle`, with `step`, `min` and `max`) and preview layers accept `repeat`
+  (draws the frame once per step along a length field), used by map objects
+  such as ladders.
 
 ## Generated contract in 1.0
 

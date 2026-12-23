@@ -422,6 +422,7 @@ pub static HANDLE_ALL_MEMBERS: &[(&str, &[&str])] = &[
         "weapon",
         "gravity",
         "wind",
+        "normal_gravity",
         "camera",
         "x",
         "y",

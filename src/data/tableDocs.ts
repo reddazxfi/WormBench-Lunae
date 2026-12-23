@@ -323,7 +323,7 @@ function dataGroups(): TableField[] {
 const WEAPON_CLAIM_FIELDS: TableField[] = [
   { name: 'id', kind: 'string', description: 'Weapon ID being claimed, like "px.javelin".' },
   { name: 'name', kind: 'string', description: 'Display name shown on the panel.' },
-  { name: 'copy_from', kind: 'string', type: 'weapon id', description: 'Base record to copy from (placed weapon or `stock.<name>`). Mutually exclusive with `wep`.' },
+  { name: 'copy_from', kind: 'string', type: 'weapon id', description: 'Base record to copy from (placed weapon or `stock.<name>`). A stock base is copied at its default Power: a higher scheme Power and the Upgraded switches don\'t carry into the copy. Mutually exclusive with `wep`.' },
   { name: 'wep', kind: 'string', type: 'mod path', description: 'Project X `.wep` file to import firing data from. Uses its weapon name by default. Mutually exclusive with `copy_from`.' },
   { name: 'hold_as', kind: 'string', type: 'stock weapon id', description: 'Stock weapon (`stock.<name>`) whose held pose the worm uses when the missile sprite is hidden. Special weapons don\'t provide a pose.' },
   { name: 'panel_icon', kind: 'sprite', description: 'Panel icon: `.png` path or stock icon name.' },
@@ -359,10 +359,11 @@ const WEAPON_CLAIM_FIELDS: TableField[] = [
   {
     name: 'worm_sprites_toggle',
     kind: 'table',
-    description: 'Alternate worm pose sheets shown while the `+` key toggle is active.',
+    description: 'Alternate worm pose sheets shown while the worm\'s `+` toggle is active. With `off_key = "minus_key"`, `+` turns the toggle on and `-` turns it off (`+` wins while both are down). The toggle is one per worm for all weapons; a weapon sharing another\'s mode declares it with `worm_sprites = {}`.',
     children: [
       { name: 'key', kind: 'enum', type: '"plus_key"', values: [['plus_key', 'plus_key']], required: true, description: 'Only accepted value.' },
-      { name: 'worm_sprites', kind: 'table', description: 'Pose-to-path table in the same format as `worm_sprites`.' },
+      { name: 'off_key', kind: 'enum', type: '"minus_key"', values: [['minus_key', 'minus_key']], description: 'Turns the toggle on/off instead of flipping: `+` turns it on, `-` turns it off. Optional.' },
+      { name: 'worm_sprites', kind: 'table', description: 'Pose-to-path table in the same format as `worm_sprites`; may be empty to share a mode with no sheets of its own.' },
     ],
   },
   {
@@ -573,7 +574,7 @@ const SPAWN: TableDoc = {
         { name: 'hit_by', kind: 'any', type: 'string | table', description: '"all" or { worms, missiles, arrows, mines, actors, bullets, melee, fire, dragon_ball, blasts }. Defaults to "all".' },
         { name: 'pushed_by', kind: 'table', description: 'Knockback scale (0..1) per attacker category: `worms`, `missiles`, `arrows`, `mines`, `actors`. Omitted entries use 1.' },
         { name: 'layer', kind: 'enum', type: '"object" | "missile"', values: [['object', 'object'], ['missile', 'missile']], description: 'Collision layer: `"object"` (layer 17: oil-drum layer) or `"missile"` (layer 15). Default `"object"`.' },
-        { name: 'mask', kind: 'any', type: 'true | table', description: 'Stamps the opaque outline into the collision grid each frame (`true` for all, or `{ worms, land, weapons, actors, rope }`). Default false.' },
+        { name: 'mask', kind: 'any', type: 'true | table', description: 'Stamps the opaque outline into the collision grid each frame (`true` for all, or `{ worms, land, weapons, actors, rope }`). `only_worms = true` beside `worms` (`{ worms = true, only_worms = true }`, optionally with `rope`) makes an outline only worms collide with, including a worm\'s own shots; refused with `weapons` or `actors`, and `wa.world.trace` / `wa.land.column` don\'t meet it while `worm:fits` does. Default false.' },
       ],
     },
     { name: 'visible', kind: 'bool', description: 'Default true.' },
@@ -584,7 +585,7 @@ const SPAWN: TableDoc = {
     { name: 'damage_terrain', kind: 'bool', description: 'Explosion damages terrain. Defaults to true when `explode` is set.' },
     { name: 'damage_worms', kind: 'bool', description: 'Explosion damages worms. Defaults to true when `explode` is set.' },
     { name: 'persist', kind: 'bool', description: 'Survives its explosion. Default false.' },
-    { name: 'drown', kind: 'bool', description: 'Drowns in water. Default false.' },
+    { name: 'drown', kind: 'bool', description: 'Drowns in water. Default false. Frees the actor once it reaches the water, after its brain\'s frame call there when it has one (`ev.in_water`, `a:in_water()`), so it can remove itself first; 1.0 drowned only brainless actors and still does for replays it recorded.' },
     { name: 'cursor', kind: 'bool', description: 'Follow the world cursor. Default false.' },
     { name: 'on', kind: 'function', type: 'function | { frame, land, hit, touched, contact }', description: 'Event callbacks. A bare function is the `frame` handler; a table sets `frame`, `land`, `hit`, `touched` (something ran into this actor), and `contact` (this actor ran into something). After `a:sleep`, `frame` receives `ev.slept`.' },
     {
@@ -672,6 +673,7 @@ const FOG_SETTINGS: TableDoc = {
     { name: 'proj_ownership', kind: 'enum', type: 'everyone | active', description: 'Who sees projectile light. Default everyone (0).' },
     { name: 'crate_shadow_cast', kind: 'bool', description: 'Crate vision casts shadows. Default true.' },
     { name: 'hide_enemy_hud', kind: 'bool', description: 'Hide other sides\' HUD. Default false.' },
+    { name: 'hide_enemy_pan', kind: 'bool', description: 'Play every positional sound from the middle during a turn of a side the viewer doesn\'t own (between turns, the side that played last). Volume is kept. Default false.' },
   ],
 };
 
@@ -1392,6 +1394,7 @@ const FIRE_SPAWN: TableDoc = {
     { name: 'duration', kind: 'int', type: 'ms', description: 'Flame lifetime.' },
     { name: 'up_power', kind: 'int', description: 'Native upward force.' },
     { name: 'damage', kind: 'int', description: 'Damage per flame.' },
+    { name: 'decay_mode', kind: 'enum', type: '"at_turn_start" | "instant"', values: [['at_turn_start', 'at_turn_start'], ['instant', 'instant']], description: 'How its flames go out: `at_turn_start` (default, Petrol Bomb) or `instant` (Flamethrower, Napalm Strike, oil drum). `wa.fire.repel` moves only instant flames.' },
     { name: 'damage_scale', kind: 'number', description: 'Damage multiplier.' },
     { name: 'knock_scale', kind: 'number', description: 'Knockback multiplier.' },
     { name: 'tint', kind: 'int', type: '0xRRGGBB', description: 'Flame tint.' },
@@ -1405,7 +1408,7 @@ const FIRE_REPEL: TableDoc = {
   summary: 'Pushes active WA flames within a circle using the native flame blast response.',
   usedBy: ['wa.fire.repel'],
   source: 'crates/lua-host/src/api.rs (fire.repel)',
-  note: 'Simulation callbacks only. No blast, sound, crate, or terrain damage is created.',
+  note: 'Simulation callbacks only. Moves only instant flames; no blast, sound, crate, or terrain damage is created.',
   example: 'local moved = wa.fire.repel({ x = x, y = y, radius = 80, power = 40 })',
   fields: [
     { name: 'x', kind: 'number', type: 'px', required: true, description: 'Circle centre X.' },

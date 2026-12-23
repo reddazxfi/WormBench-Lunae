@@ -2,7 +2,7 @@
 
 Every `wa` function, handle method, event and data field a pack can use, by area. It replaces the capabilities page.
 
-WormBench 1.0.0 · `api_version = 5` · updated 2026-12-18.
+WormBench 1.0.0 · `api_version = 5` · updated 2026-12-22.
 
 Lua speaks pixels: positions and sizes in pixels, speeds in pixels per frame, with fractions. The engine converts to WA's 16.16 once.
 
@@ -153,7 +153,7 @@ Units: position px
 
 ### Claim fields
 
-Fields read by replace. Record: `copy_from` (`stock.<name>`) or wep (a .wep file), and the record as named tables: fires, handling, missile, clusters, mine, gun, strike, `jet_pack`, `armageddon` (Armageddon's meteors, an offset missile body); raw = { `[offset]` = value } for a field without a name. Behaviour: `on_fire`, `on_click`, `on_select`, `on_explode`, `on_place`, `on_proximity`, `eat_fire`, `click_finish`, click (since 0.9.9: "homing", the cursor on selection, the click marks the target and Space fires, whatever the record; the `on_fire` event gets target = { x, y }), `fire_repeat`, `stock_fire_choice`, `is_weapon`. A claim's on_fire, on_click, on_explode, on_place and on_proximity are a function (or `{ on = function }`) that spawns with `wa.actors.spawn`; a declarative `spawn = { ... }`, the claim's `actor = "drop"` and a weapon claim's `airborne` are errors in 1.0 (airborne is weapon data: `weapon.defaults = { airborne = true }`). Art and sound: name, `panel_icon`, `panel_icons`, icon, `hold_as` (a `stock.<name>` whose held pose the worm takes, for a record whose missile sprite hides its round), sprites, `sprite_overrides`, sounds, hold, `worm_sprites`, `worm_sprites_animate`, `worm_sprites_toggle`, `worm_sprites_team_tint`, `cluster_sprite`, `cluster_homing_sprite`, `cluster_homing`; params for drawing (`gpu_prefix`, layer, depth, `worm_art`: the sheets of sprites a Lua actor draws in the worm's place, the worm in them, which glow with it, see [`a:gfx`](#agfx)).
+Fields read by replace. Record: `copy_from` (`stock.<name>`, copied at the stock weapon's default Power: a higher scheme Power or Upgraded switch doesn't change the copy) or wep (a .wep file), and the record as named tables: fires, handling, missile, clusters, mine, gun, strike, `jet_pack`, `armageddon` (Armageddon's meteors, an offset missile body); raw = { `[offset]` = value } for a field without a name. Behaviour: `on_fire`, `on_click`, `on_select`, `on_explode`, `on_place`, `on_proximity`, `eat_fire`, `click_finish`, click (since 0.9.9: "homing", the cursor on selection, the click marks the target and Space fires, whatever the record; the `on_fire` event gets target = { x, y }), `fire_repeat`, `stock_fire_choice`, `is_weapon`. A claim's on_fire, on_click, on_explode, on_place and on_proximity are a function (or `{ on = function }`) that spawns with `wa.actors.spawn`; a declarative `spawn = { ... }`, the claim's `actor = "drop"` and a weapon claim's `airborne` are errors in 1.0 (airborne is weapon data: `weapon.defaults = { airborne = true }`). Art and sound: name, `panel_icon`, `panel_icons`, icon, `hold_as` (a `stock.<name>` whose held pose the worm takes, for a record whose missile sprite hides its round), sprites, `sprite_overrides`, sounds, hold, `worm_sprites`, `worm_sprites_animate`, `worm_sprites_toggle` (`key = "plus_key"`, optional `off_key = "minus_key"` so + turns it on and - off, and `worm_sprites = {}` to share a mode with no sheets), `worm_sprites_team_tint`, `cluster_sprite`, `cluster_homing_sprite`, `cluster_homing`; params for drawing (`gpu_prefix`, layer, depth, `worm_art`: the sheets of sprites a Lua actor draws in the worm's place, the worm in them, which glow with it, see [`a:gfx`](#agfx)).
 
 Also: `wep`, `copy_from`, `fires`, `handling`, `missile`, `clusters`, `mine`, `gun`, `strike`, `jet_pack`, `armageddon`, `raw`, `params`, `on_fire`, `on_click`, `on_select`, `on_explode`, `on_place`, `on_proximity`, `eat_fire`, `click_finish`, `click`, `fire_repeat`, `stock_fire_choice`, `is_weapon`, `name`, `panel_icon`, `panel_icons`, `hold_as`, `sprite_overrides`, `sounds`, `hold`, `worm_sprites`, `worm_sprites_animate`, `worm_sprites_toggle`, `worm_sprites_team_tint`, `worm_art`, `cluster_sprite`, `cluster_homing_sprite`, `cluster_homing`
 
@@ -583,7 +583,7 @@ Bodies the pack controls: spawn them, move them, draw them.
 
 `wa.actors.spawn{ sprite, x, y, ... }`
 
-Creates a native WA actor. An actor has only what its spawn names: no gravity, collision, looping, drowning or persisting otherwise, with a brain or without. `body = { physics, shape, hits, hit_by, pushed_by, layer, mask }` (see [`body.pushed_by`](#bodypushed_by)) chooses its outline, outgoing movement, incoming attackers, how hard what runs into it pushes it, its WA collision layer ("object" or "missile") and the mask it stamps. shape is worm (default), missile, sprite (registered sprite frame zero), or a pack-relative image path; a bare image uses no sprite slot and works with sprite=false. hits defaults to {}; `hit_by` defaults to `"all"`. Without a `body` nothing collides with the actor or hits it. Other keys: sprite, x, y, vx, vy, origin, owner, gravity (a factor, 1 normal and 0 none), `damage_terrain`, `damage_worms`, drown, persist, visible, loop, magnetic, grab (true, false, "worm" or "projectile": what a tool that picks things up may do with it), cursor, explode, visibility (a worm: draw only where it is visible), on = { frame, land, hit, touched, contact } (a frame call after `a:sleep` carries ev.slept, the calls skipped). owner is a worm or actor; left out, a simulation callback's own worm or actor. `owner = "none"` spawns an actor of no team (Project X's team 0), as one whose owner WA freed: what it fires, launches, lays or blasts is no team's. Without either, the spawn errors. A spawn's kind, from, on_explode, collide*, as_object, screen, cluster, shape, solid and mask* keys are errors that name the new form.
+Creates a native WA actor. An actor has only what its spawn names: no gravity, collision, looping, drowning or persisting otherwise, with a brain or without. `drown = true` frees it once it reaches the water, after its brain's frame call there when it has one (`ev.in_water`, `a:in_water()`), so it can remove itself first; 1.0 drowned only brainless actors and still does for replays it recorded. `body = { physics, shape, hits, hit_by, pushed_by, layer, mask }` (see [`body.pushed_by`](#bodypushed_by)) chooses its outline, outgoing movement, incoming attackers, how hard what runs into it pushes it, its WA collision layer ("object" or "missile") and the mask it stamps. `body.mask = true` stamps the body's outline as land each frame; `body.mask = { worms, land, weapons, actors, rope }` names the parts. `only_worms = true` beside `worms` (`{ worms = true, only_worms = true }`, optionally with `rope`) makes an outline only worms collide with, a worm's own shots included; it is refused with `weapons` or `actors`, `wa.world.trace` and `wa.land.column` don't meet it, and `worm:fits` does. shape is worm (default), missile, sprite (registered sprite frame zero), or a pack-relative image path; a bare image uses no sprite slot and works with sprite=false. hits defaults to {}; `hit_by` defaults to `"all"`. Without a `body` nothing collides with the actor or hits it. Other keys: sprite, x, y, vx, vy, origin, owner, gravity (a factor, 1 normal and 0 none), `damage_terrain`, `damage_worms`, drown, persist, visible, loop, magnetic, grab (true, false, "worm" or "projectile": what a tool that picks things up may do with it), cursor, explode, visibility (a worm: draw only where it is visible), on = { frame, land, hit, touched, contact } (a frame call after `a:sleep` carries ev.slept, the calls skipped). owner is a worm or actor; left out, a simulation callback's own worm or actor. `owner = "none"` spawns an actor of no team (Project X's team 0), as one whose owner WA freed: what it fires, launches, lays or blasts is no team's. Without either, the spawn errors. A spawn's kind, from, on_explode, collide*, as_object, screen, cluster, shape, solid and mask* keys are errors that name the new form.
 
 Units: position px
 
@@ -825,11 +825,11 @@ Also: `wa.oil.all`
 
 ### `wa.fire.spawn`
 
-`wa.fire.spawn{ owner, x, y, vx, vy, count, duration, damage, up_power, damage_scale, knock_scale, tint }`
+`wa.fire.spawn{ owner, x, y, vx, vy, count, duration, damage, up_power, decay_mode, damage_scale, knock_scale, tint }`
 
-Starts one of WA's fires.
+Starts one of WA's fires. `decay_mode` is how its flames go out: `"at_turn_start"` (the default, Petrol Bomb) or `"instant"` (Flamethrower, Napalm Strike, oil drum); `wa.fire.repel` moves only instant flames.
 
-Units: position px · speed px/frame · duration ms · up\_power native integer · scales factor · tint 0xRRGGBB
+Units: position px · speed px/frame · duration ms · up\_power native integer · decay_mode name · scales factor · tint 0xRRGGBB
 
 Also: `damage_scale`, `knock_scale`
 
@@ -849,7 +849,7 @@ A cursor actor for click weapons.
 
 ### Object fields
 
-x, y, vx, vy read and write; id, kind, team, alliance and alive read only (alive is false once WA freed it); `is_bit` on a live stock missile (whether it is a cluster bit; nil for anything else); fuse on mines (read, and written from simulation callbacks: -1 rolls it when the mine triggers, else 0..10000 ms); `proximity` on mines (read and write from simulation callbacks: boolean, whether the mine triggers when a worm comes near; nil on other objects); gravity on mines, crates, oil drums, missiles, arrows and graves (read and write from simulation callbacks: 1 WA's normal, 0 none, Project X's GravityFactor); wind on the same kinds (read and write from simulation callbacks: 1 WA's normal, 0 none; a missile's is its weapon's wind effect); `worm_id` on graves; damage and `max_damage` on oil drums, visible on drums, mines and arrows, and frame and weapon on arrows (the frame of sprite 46 WA drew into the land, 0 to 31, and the weapon id that fired it; nil for a spawned arrow). visible false: WA stops drawing it, a mine's countdown included, so a pack can draw its own or hide it; WA still moves and explodes it.
+x, y, vx, vy read and write; id, kind, team, alliance and alive read only (alive is false once WA freed it); `is_bit` on a live stock missile (whether it is a cluster bit; nil for anything else); fuse on mines (read, and written from simulation callbacks: -1 rolls it when the mine triggers, else 0..10000 ms); `proximity` on mines (read and write from simulation callbacks: boolean, whether the mine triggers when a worm comes near; nil on other objects); gravity on mines, crates, oil drums, missiles, arrows and graves (read and write from simulation callbacks: 1 WA's normal, 0 none, Project X's GravityFactor); wind on the same kinds (read and write from simulation callbacks: 1 WA's normal, 0 none; a missile's is its weapon's wind effect); `normal_gravity` on the same kinds (read, and written from simulation callbacks: true when WA's normal gravity pulls it, false while the scheme's RubberWorm gravity does; true puts that object on normal gravity until it is gone, false gives it back to the scheme; nil on other objects); `worm_id` on graves; damage and `max_damage` on oil drums, visible on drums, mines and arrows, and frame and weapon on arrows (the frame of sprite 46 WA drew into the land, 0 to 31, and the weapon id that fired it; nil for a spawned arrow). visible false: WA stops drawing it, a mine's countdown included, so a pack can draw its own or hide it; WA still moves and explodes it.
 
 Units: x, y px · vx, vy px/frame · fuse ms
 
@@ -916,6 +916,12 @@ Rebuilds a dead worm at its grave.
 ## World and land
 
 Queries about the map, the camera, the keys and the terrain, and terrain changes.
+
+### `wa.scheme`
+
+`wa.scheme.<name>`
+
+Reads a WSC setting of the match, by its `[scheme]` name in a profile and with the value a profile writes: `wa.scheme.turn_time` is a number or `"unlimited"`, `wa.scheme.rubberworm_gravity_type` a name, `wa.scheme.gravity` a factor in pixels/frame². A setting the profile leaves out reads as Intermediate's, which WA plays. The names are the profile `[scheme]` names (listed in the editor docs as `wa.scheme settings`); one that doesn't exist, or that WormBench fixes, is an error. It is there from a component's install on, read-only, and the same on every machine: the frozen profile's, with its map layer. It is the scheme as set, so it doesn't follow what a mod changes during the match (`wa.world.gravity()` does), nor what WormBench sets elsewhere in place of a WSC setting.
 
 ### `wa.world.size`
 
@@ -1296,7 +1302,7 @@ Also: `wa.math.sin`, `wa.math.cos`, `wa.math.atan`
 
 ## Events
 
-Hooks a pack registers with `wa.on`, and the stock message names.
+Hooks a pack registers with `wa.on`, and the stock message names. A callback whose loop never ends is stopped: each engine call into Lua may take 50,000,000 loop steps and calls (the mod files' top level and `install` together at match start, 500,000,000), past which the callback raises an error at the file and line it was on and the event's later handlers fail with it that frame.
 
 ### `wa.on.turn_start`
 
@@ -1762,7 +1768,7 @@ Configure the fog of war and place lights, darkness and shadows. The fog is pres
 
 `wa.fog.set{ circle_radius, cone_width, cone_length, shadow_cast, discover, view_ownership, fog_floor, ... }`
 
-Replaces the live fog settings, starting from the current ones. Every key is validated first; a bad key or value raises an error naming its range and leaves the fog unchanged. `fog_floor` = 100 (a fully lit map) turns terrain memory off.
+Replaces the live fog settings, starting from the current ones. Every key is validated first; a bad key or value raises an error naming its range and leaves the fog unchanged. `fog_floor` = 100 (a fully lit map) turns terrain memory off. `hide_enemy_hud` stops drawing the other sides' worm labels, arrows, cursors, markers and crosshair, lit or not; `hide_enemy_pan` plays every positional sound from the middle during a turn of a side the viewer doesn't own (between turns, the side that played last).
 
 Units: px; degrees; percent
 
