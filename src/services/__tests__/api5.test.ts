@@ -6,6 +6,7 @@ import {
   BUILTIN_VARIABLES,
 } from '../../data/wormbenchDefinitions';
 import { fieldAt, findTableDoc } from '../../data/tableDocs';
+import { resolveRunContextInfo } from '../../data/apiContexts';
 
 /** Every rule a snippet raised. */
 const rulesOf = (src: string): string[] =>
@@ -285,5 +286,32 @@ describe('post-1.0 engine surface in the editor tables', () => {
     const spec = findTableDoc('wa.weapons.replace')!;
     expect(fieldAt(spec, ['worm_sprites_toggle', 'off_key'])?.values?.[0]?.[0]).toBe('minus_key');
     expect(fieldAt(spec, ['copy_from'])?.description).toContain('default Power');
+  });
+
+  it('documents a.holds_turn and fire.spawn camera', () => {
+    const actor = BUILTIN_CLASSES.find((c) => c.name === 'LuaActor')!;
+    expect(actor.members.find((m) => m.name === 'holds_turn')?.kind).toBe('variable');
+    const spawn = findTableDoc('wa.actors.spawn')!;
+    expect(fieldAt(spawn, ['holds_turn'])?.kind).toBe('bool');
+    const fire = findTableDoc('wa.fire.spawn')!;
+    expect(fieldAt(fire, ['camera'])?.description).toContain('priority 6');
+    expect(fire.fields.find((f) => f.name === 'camera')?.kind).toBe('any');
+  });
+
+  it('keeps drawing and simulation calls apart', () => {
+    expect(resolveRunContextInfo('wa.draw.random').contexts).toEqual(['draw', 'hud']);
+    const draw = findTableDoc('wa.weapons.replace')!;
+    expect(fieldAt(draw, ['raw'])?.description).toContain('collision shape');
+    const inv = findTableDoc('wa.inventory.create')!;
+    expect(inv.note).toContain('wa.on.draw');
+  });
+
+  it('marks strike body fields with their munition and checks record values', () => {
+    const spec = findTableDoc('wa.weapons.replace')!;
+    expect(fieldAt(spec, ['mine', 'proximity'])?.munition).toBe('mines');
+    expect(fieldAt(spec, ['missile', 'collision_shape'])?.munition).toBe('missiles');
+    expect(fieldAt(spec, ['missile', 'collision_shape'])?.description).toContain('1 to 41');
+    expect(fieldAt(spec, ['strike', 'munition'])?.description).toContain('Worm Strike');
+    expect(fieldAt(spec, ['clusters', 'bit', 'sprite_count'])?.description).toContain('at least 1');
   });
 });

@@ -325,14 +325,15 @@ export const EXPLICIT_RUN_CONTEXTS: Record<string, ResolvedRunContext> = {
 
   // Weapons & Assets
   'wa.weapons.replace': { contexts: ['setup'], note: 'Must be called during install(ctx).' },
+  'wa.weapons.retarget': { contexts: ['setup', 'simulation'], note: 'Refused inside wa.on.draw or wa.on.hud.' },
   'wa.weapons.panel_icon': { contexts: ['local'], note: 'Client-local; safe in any callback.' },
   'wa.weapons.hold_sheet': { contexts: ['local'], note: 'Client-local; safe in any callback.' },
   'wa.assets.load': { contexts: ['setup'], note: 'Must be called during install(ctx).' },
 
   // Draw, Fog & Camera
   'wa.draw.random': {
-    contexts: ['any'],
-    note: 'Client-local random source with no phase gate; it never advances the synchronized RNG.',
+    contexts: ['draw', 'hud'],
+    note: 'Inside wa.on.draw or wa.on.hud only; its numbers differ on every machine and never advance the synchronized RNG.',
   },
   'wa.draw.brush': {
     contexts: ['setup', 'local'],
@@ -424,7 +425,7 @@ export const EXPLICIT_RUN_CONTEXTS: Record<string, ResolvedRunContext> = {
   // Core
   'wa.random': { contexts: ['simulation'], note: 'Uses WA shared deterministic RNG; do not call in draw/HUD.' },
   'wa.perf.enable': { contexts: ['any'], note: 'Diagnostics builds only; not available in release builds.' },
-  'wa.inventory.create': { contexts: ['setup', 'simulation'] },
+  'wa.inventory.create': { contexts: ['setup', 'simulation'], note: 'Works while loading; refused inside wa.on.draw or wa.on.hud.' },
   'wa.cpu.level': { contexts: ['any'] },
   'wa.cpu.hold': { contexts: ['simulation'], note: 'Simulation callbacks only.' },
   'wa.cpu.held': { contexts: ['any'] },
@@ -451,7 +452,9 @@ export function resolveRunContextInfo(
       note: explicitNote ?? override.note,
     };
   }
-  if (name.startsWith('wa.on.')) return { contexts: ['setup'] };
+  if (name.startsWith('wa.on.')) {
+    return { contexts: ['setup'], note: 'Register while loading or in setup; adding a hook inside wa.on.draw or wa.on.hud is an error.' };
+  }
   if (name.startsWith('wa.keys.')) {
     return { contexts: ['simulation'], note: 'Synchronized input: read it in simulation callbacks.' };
   }

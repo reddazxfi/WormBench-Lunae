@@ -34,7 +34,7 @@ export const BUILTIN_VARIABLES: VariableDef[] = [
     name: 'wa.keys',
     type: 'table',
     description:
-      'Lockstep full-keyboard input. Declare the keys a pack needs with wa.keys.watch() while it installs, then read them for the active turn with wa.keys.pressed() and wa.keys.pressed_now(). This is neither this machine\'s keyboard (wa.hud.key) nor the stock key table (wa.world.keys()).',
+      'Lockstep full-keyboard input. Declare the keys a pack needs with wa.keys.watch() while it installs, then read them for the active turn with wa.keys.pressed() and wa.keys.pressed_now(). This is neither this machine\'s keyboard (wa.hud.key) nor the stock key table (wa.world.keys()). Reading keys while drawing or in the HUD sees the current value for display only and takes no input sample for the simulation.',
     scope: 'global',
     example: 'wa.keys.watch({ "e", "f13", "mb4" })\nlocal held = wa.keys.pressed("e")',
   },
@@ -178,7 +178,7 @@ export const BUILTIN_VARIABLES: VariableDef[] = [
   {
     name: 'wa.inventory',
     type: 'table',
-    description: 'Per-worm virtual inventories and deal/transfer stores.',
+    description: 'Per-worm virtual inventories and deal/transfer stores. Creating a store and every write (`set`, `add`, `remove`, `clear`, `deal`, `transfer`, `apply`) are refused inside `wa.on.draw` and `wa.on.hud`; they work while a pack loads.',
     scope: 'global',
     example: 'local store = wa.inventory.create({ id = "my_shop", slots = { "stock.bazooka", "stock.grenade" } })',
   },
@@ -241,7 +241,7 @@ export const BUILTIN_VARIABLES: VariableDef[] = [
   {
     name: 'wa.on',
     type: 'table',
-    description: 'Engine event hooks (hurt, missile_frame, missile_contact, turn_start, death, contact, and more).',
+    description: 'Engine event hooks (hurt, missile_frame, missile_contact, turn_start, death, contact, and more). Register them while loading or in setup; adding a hook inside `wa.on.draw` or `wa.on.hud` is an error.',
     scope: 'global',
     example: 'wa.on.hurt(function(hit) ... end)',
   },
@@ -835,7 +835,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     name: 'wa.keys.pressed',
     parameters: [{ name: 'key', type: 'string | int', description: 'A watched key name or VK code' }],
     returnType: 'bool',
-    description: 'Whether the watched key is held for the active turn\'s controlling player, synchronized across every machine. Not this machine\'s keyboard (`wa.hud.key`) and not the stock table (`wa.world.keys()`). A key held across a turn change stays suppressed until it is released and pressed again, and keys release while chat or the Esc menu is open or WA lost focus. An unwatched key reads false and warns once in `wkLua.log` per match.',
+    description: 'Whether the watched key is held for the active turn\'s controlling player, synchronized across every machine. Not this machine\'s keyboard (`wa.hud.key`) and not the stock table (`wa.world.keys()`). A key held across a turn change stays suppressed until it is released and pressed again, and keys release while chat or the Esc menu is open or WA lost focus. An unwatched key reads false and warns once in `wkLua.log` per match. Read from simulation callbacks; a draw or HUD callback sees the current value for display and takes no input sample.',
     example: 'wa.on.frame(function()\n  if wa.keys.pressed("e") then ... end\nend)',
   },
   {
@@ -1117,10 +1117,10 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
   {
     name: 'wa.actors.spawn',
     parameters: [
-      { name: 'spec', type: 'table', description: 'Spawn table: body = { physics, shape, hits, hit_by, pushed_by, layer, mask = true | { worms, land, weapons, actors, rope, only_worms } }, sprite, x, y, vx, vy, origin, owner, gravity, damage_terrain, damage_worms, drown, persist, visible, loop, magnetic, cursor, explode, on = { frame, land, hit, touched, contact }' }
+      { name: 'spec', type: 'table', description: 'Spawn table: body = { physics, shape, hits, hit_by, pushed_by, layer, mask = true | { worms, land, weapons, actors, rope, only_worms } }, sprite, x, y, vx, vy, origin, owner, gravity, damage_terrain, damage_worms, drown, holds_turn, persist, visible, loop, magnetic, cursor, explode, on = { frame, land, hit, touched, contact }' }
     ],
     returnType: 'ActorHandle',
-    description: 'Spawns a native WA actor with only the behaviors specified in the spawn table. `body` sets shape, outgoing movement, incoming attackers, push response, collision layer, and stamped mask (`only_worms = true` beside `worms` makes an outline only worms collide with). `owner` defaults to the callback worm or actor (`"none"` for neutral). `grab` (`true`, `false`, `"worm"`, or `"projectile"`) controls pickup tools. `drown = true` frees the actor at the water, after its brain\'s frame there when it has one (`ev.in_water`, `a:in_water()`). After `a:sleep`, the next frame event includes `ev.slept`. Simulation callbacks only.',
+    description: 'Spawns a native WA actor with only the behaviors specified in the spawn table. `body` sets shape, outgoing movement, incoming attackers, push response, collision layer, and stamped mask (`only_worms = true` beside `worms` makes an outline only worms collide with). `owner` defaults to the callback worm or actor (`"none"` for neutral). `grab` (`true`, `false`, `"worm"`, or `"projectile"`) controls pickup tools. `drown = true` frees the actor at the water, after its brain\'s frame there when it has one (`ev.in_water`, `a:in_water()`). `holds_turn = true` makes WA wait for the actor as it waits for a moving mine: no damage is shown and the next turn doesn\'t start until the actor is gone or lets go. After `a:sleep`, the next frame event includes `ev.slept`. Simulation callbacks only.',
     example: `local a = wa.actors.spawn({
   sprite = "sprites/blade.png",
   origin = "center",
@@ -1168,7 +1168,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     name: 'wa.weapons.retarget',
     parameters: [{ name: 'spec', type: 'table', description: '{ weapon, sprite, cluster_sprite } (WA sprite names)' }],
     returnType: 'void',
-    description: 'Swaps the flight sprite and cluster sprite of a placed weapon at runtime.',
+    description: 'Swaps the flight sprite and cluster sprite of a placed weapon at runtime. Setup or simulation callbacks only; refused inside `wa.on.draw` and `wa.on.hud`.',
     example: 'wa.weapons.retarget({ weapon = "stock.bazooka", sprite = "banana" })',
   },
   {
@@ -1270,7 +1270,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     name: 'wa.draw.random',
     parameters: [],
     returnType: 'float',
-    description: 'Returns a client-local random float in `[0.0, 1.0)` for visual effects, safe in any callback. It doesn\'t advance the lockstep RNG, so two peers get different numbers.',
+    description: 'Returns a client-local random float in `[0.0, 1.0)` for visual effects. Inside `wa.on.draw` or `wa.on.hud` only; it is an error elsewhere. It doesn\'t advance the lockstep RNG, so two peers get different numbers.',
     example: 'local jitter = (wa.draw.random() - 0.5) * 4',
   },
   {
@@ -1408,10 +1408,10 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
   {
     name: 'wa.fire.spawn',
     parameters: [
-      { name: 'spec', type: 'table', description: '{ owner = <worm|actor>, x = number, y = number, [vx], [vy], [count], [duration], [up_power], [damage], [decay_mode = "at_turn_start" | "instant"], [damage_scale], [knock_scale], [tint = 0xRRGGBB] } (x/y in px, required; duration in ms; up_power native int; omitted fields use WA defaults)' }
+      { name: 'spec', type: 'table', description: '{ owner = <worm|actor>, x = number, y = number, [vx], [vy], [count], [duration], [up_power], [damage], [decay_mode = "at_turn_start" | "instant"], [damage_scale], [knock_scale], [tint = 0xRRGGBB], [camera = false | 0..13] } (x/y in px, required; duration in ms; up_power native int; omitted fields use WA defaults)' }
     ],
     returnType: 'void',
-    description: 'Spawns stock fire entities (like Petrol Bomb flames). `decay_mode` is how its flames go out: `"at_turn_start"` (default, Petrol Bomb) or `"instant"` (Flamethrower, Napalm Strike, oil drum); `wa.fire.repel` moves only instant flames. `owner` must be a worm or actor. Simulation callbacks only.',
+    description: 'Spawns stock fire entities (like Petrol Bomb flames). `decay_mode` is how its flames go out: `"at_turn_start"` (default, Petrol Bomb) or `"instant"` (Flamethrower, Napalm Strike, oil drum); `wa.fire.repel` moves only instant flames. `camera = false` keeps the fire from moving the camera, and a priority `0..13` asks at that priority, as `object.camera`; an `"instant"` fire asks at priority 6 every frame it burns, an `"at_turn_start"` one never does. `owner` must be a worm or actor. Simulation callbacks only.',
     example: 'wa.fire.spawn({ owner = worm, x = target.x, y = target.y, damage = 20 })',
   },
   {
@@ -1438,7 +1438,7 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
       { name: 'spec', type: 'table', description: '{ id = "store_id", slots = { "stock.grenade", "px.javelin", ... } } (weapon ids)' }
     ],
     returnType: 'InventoryStore',
-    description: 'Creates a mod-scoped virtual inventory store keyed by worm ID for classes, drafting, and Highlander rules. Each `slots` entry is a weapon id (`stock.grenade` or a component id); `inv:apply` passes those ids to `worm:ammo`, so a label that names no weapon applies nothing.',
+    description: 'Creates a mod-scoped virtual inventory store keyed by worm ID for classes, drafting, and Highlander rules. Each `slots` entry is a weapon id (`stock.grenade` or a component id); `inv:apply` passes those ids to `worm:ammo`, so a label that names no weapon applies nothing. Works while a pack loads and in simulation callbacks; refused inside `wa.on.draw` and `wa.on.hud`.',
     example: 'local inv = wa.inventory.create({ id = "loot", slots = { "stock.bazooka", "stock.grenade" } })',
   },
   {
@@ -1531,14 +1531,14 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     name: 'wa.on.hud',
     parameters: [{ name: 'callback', type: 'function', description: 'function() called once per rendered frame for HUD drawing' }],
     returnType: 'void',
-    description: 'Runs once per rendered frame during the HUD pass for `wa.hud.*` drawing.',
+    description: 'Runs once per rendered frame during the HUD pass for `wa.hud.*` drawing. `wa.draw.random` is allowed here; `wa.on.*`, `wa.weapons.retarget` and inventory writes are errors.',
     example: 'wa.on.hud(function()\n  wa.hud.line("Game Active", { font = "medium" })\nend)',
   },
   {
     name: 'wa.on.draw',
     parameters: [{ name: 'callback', type: 'function', description: 'function() called once per rendered frame after simulation' }],
     returnType: 'void',
-    description: 'Runs once per rendered frame to draw world-space GPU quads, brushes, ribbons, trails, and weather layers. `wa.random` is forbidden here.',
+    description: 'Runs once per rendered frame to draw world-space GPU quads, brushes, ribbons, trails, and weather layers. `wa.random` is forbidden here (use `wa.draw.random`). `wa.on.*`, `wa.weapons.retarget` and inventory writes are errors.',
     example: 'wa.on.draw(function()\n  wa.draw.quad({ points = { ... }, blend = "add" })\nend)',
   },
   {
@@ -2092,6 +2092,7 @@ export const BUILTIN_CLASSES: ClassDef[] = [
       { name: 'vy', kind: 'variable', returnType: 'number', description: 'Velocity Y in px/frame' },
       { name: 'facing', kind: 'variable', returnType: 'int', description: 'Facing direction: -1 (left) or 1 (right) (writable)' },
       { name: 'gravity', kind: 'variable', returnType: 'number', description: 'Gravity scale factor (1 = normal, 0 = none). Nonzero values let WA move the actor. Writes require simulation callbacks.', example: 'a.gravity = 0.5' },
+      { name: 'holds_turn', kind: 'variable', returnType: 'bool', description: 'Post-1.0: while true, WA waits for the actor as it waits for a moving mine (no damage shown, no next turn) until the actor is gone or it is set false. Reads any callback; writes require simulation callbacks. An actor that never lets go stops the match.', example: 'a.holds_turn = true' },
       { name: 'visible', kind: 'variable', returnType: 'bool', description: 'Whether this machine draws the actor. Visual only; physics and collisions still run.', example: 'a.visible = false' },
       { name: 'camera', kind: 'variable', returnType: 'nil | bool | int', description: 'Per-frame camera request: `nil` or `false` disables it; `0..13` requests the camera at that priority (filtered by `wa.camera.follow` using owner side). Safe in any callback.' },
       // `a:dig` is GONE in 0.9.1: no `dig` method exists anywhere in lua-host
@@ -2099,8 +2100,8 @@ export const BUILTIN_CLASSES: ClassDef[] = [
       // engine's own note says "dig is cut's circle now". Suggesting it would
       // offer a method that reads as nil at run time.
       { name: 'collision_ignore', kind: 'method', parameters: [{ name: 'worm', type: 'WormHandle', description: 'Worm to pass through' }, { name: 'on', type: 'bool', description: 'true = ignore that worm' }], returnType: 'bool', description: 'Lets one worm pass through the actor body and mask (simulation callbacks only). Returns whether it applied.', example: 'a:collision_ignore(worm, true)' },
-      { name: 'explode', kind: 'method', parameters: [{ name: 'opts', type: 'table', optional: true, description: '{ damage = int, id = int, below = bool, at = "below" }' }], returnType: 'void', description: 'Triggers an explosion at the actor coordinates.', example: 'a:explode({ damage = 40, id = 50 })' },
-      { name: 'hit', kind: 'method', parameters: [{ name: 'damage', type: 'int', description: 'Damage, 0..10000' }, { name: 'vx', type: 'number', optional: true, description: 'Push X in px/frame' }, { name: 'vy', type: 'number', optional: true, description: 'Push Y in px/frame' }, { name: 'kind', type: 'string', optional: true, description: 'Hit kind (defaults to prod)' }], returnType: 'bool', description: 'Sends a WA hit through the actor handler (filtered by `body.hit_by`, handled by `on.hit` or default push). Returns false if the actor is gone or ignores the hit. Simulation callbacks only.', example: 'a:hit(25, 2, -1, "bullet")' },
+      { name: 'explode', kind: 'method', parameters: [{ name: 'opts', type: 'table', optional: true, description: '{ damage = int, id = int, below = bool, at = "below" }' }], returnType: 'void', description: 'Triggers an explosion at the actor coordinates. Its `on.hit` handler runs inside the call and may write the actor\'s fields there (post-1.0; 1.0.0 replays keep refusing).', example: 'a:explode({ damage = 40, id = 50 })' },
+      { name: 'hit', kind: 'method', parameters: [{ name: 'damage', type: 'int', description: 'Damage, 0..10000' }, { name: 'vx', type: 'number', optional: true, description: 'Push X in px/frame' }, { name: 'vy', type: 'number', optional: true, description: 'Push Y in px/frame' }, { name: 'kind', type: 'string', optional: true, description: 'Hit kind (defaults to prod)' }], returnType: 'bool', description: 'Sends a WA hit through the actor handler (filtered by `body.hit_by`, handled by `on.hit` or default push). Its `on.hit` handler runs inside the call and may write the actor\'s fields there (post-1.0; 1.0.0 replays keep refusing). Returns false if the actor is gone or ignores the hit. Simulation callbacks only.', example: 'a:hit(25, 2, -1, "bullet")' },
       { name: 'remove', kind: 'method', parameters: [], returnType: 'void', description: 'Removes this actor and frees its native resources (simulation callbacks only).', example: 'a:remove()' },
       { name: 'in_water', kind: 'method', parameters: [], returnType: 'bool', description: 'Returns true if the actor is below water level.', example: 'if a:in_water() then a:remove() end' },
       { name: 'on_feet', kind: 'method', parameters: [], returnType: 'bool', description: 'Returns true if the actor is resting on solid ground.', example: 'if a:on_feet() then ... end' },
@@ -2291,7 +2292,7 @@ export const BUILTIN_CLASSES: ClassDef[] = [
   },
   {
     name: 'InventoryStore',
-    description: 'Mod-scoped virtual inventory store created by `wa.inventory.create`.',
+    description: 'Mod-scoped virtual inventory store created by `wa.inventory.create`. Reads work anywhere; creating a store and every write are refused inside `wa.on.draw` and `wa.on.hud`.',
     syntaxExample: 'local inv = wa.inventory.create({ id = "loot", slots = { "stock.bazooka", "stock.grenade" } })\ninv:add(worm, "stock.bazooka", 1)\ninv:apply(worm, { each = 1 })',
     members: [
       { name: 'id', kind: 'property', returnType: 'string', description: 'Inventory store ID' },

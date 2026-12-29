@@ -194,6 +194,7 @@ function renderTableFieldsRows(fields: TableField[], prefix = ''): string {
         f.required ? `<span class="tag-req">required</span>` : '',
         f.gone ? `<span class="tag-gone">removed: ${esc(f.gone)}</span>` : '',
         f.action ? `<span class="tag-opt">action=${esc(f.action)}</span>` : '',
+        f.munition ? `<span class="tag-opt">munition=${esc(f.munition)}</span>` : '',
       ]
         .filter(Boolean)
         .join(' ');

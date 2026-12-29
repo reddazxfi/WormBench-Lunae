@@ -2,7 +2,7 @@
 
 Every `wa` function, handle method, event and data field a pack can use, by area. It replaces the capabilities page.
 
-WormBench 1.0.0 · `api_version = 5` · updated 2026-12-22.
+WormBench 1.0.0 · `api_version = 5` · updated 2026-12-29.
 
 Lua speaks pixels: positions and sizes in pixels, speeds in pixels per frame, with fractions. The engine converts to WA's 16.16 once.
 
@@ -71,7 +71,7 @@ A weapon's record as the claim's named tables, with fires.as naming its family: 
 
 `wa.weapons.retarget{ weapon, sprite, cluster_sprite }`
 
-Swaps a placed weapon's flight sprite and cluster sprite (WA sprite names) at runtime.
+Swaps a placed weapon's flight sprite and cluster sprite (WA sprite names) at runtime. Setup or simulation callbacks only; refused inside `wa.on.draw` and `wa.on.hud`.
 
 ### `wa.weapons.visual`
 
@@ -153,7 +153,7 @@ Units: position px
 
 ### Claim fields
 
-Fields read by replace. Record: `copy_from` (`stock.<name>`, copied at the stock weapon's default Power: a higher scheme Power or Upgraded switch doesn't change the copy) or wep (a .wep file), and the record as named tables: fires, handling, missile, clusters, mine, gun, strike, `jet_pack`, `armageddon` (Armageddon's meteors, an offset missile body); raw = { `[offset]` = value } for a field without a name. Behaviour: `on_fire`, `on_click`, `on_select`, `on_explode`, `on_place`, `on_proximity`, `eat_fire`, `click_finish`, click (since 0.9.9: "homing", the cursor on selection, the click marks the target and Space fires, whatever the record; the `on_fire` event gets target = { x, y }), `fire_repeat`, `stock_fire_choice`, `is_weapon`. A claim's on_fire, on_click, on_explode, on_place and on_proximity are a function (or `{ on = function }`) that spawns with `wa.actors.spawn`; a declarative `spawn = { ... }`, the claim's `actor = "drop"` and a weapon claim's `airborne` are errors in 1.0 (airborne is weapon data: `weapon.defaults = { airborne = true }`). Art and sound: name, `panel_icon`, `panel_icons`, icon, `hold_as` (a `stock.<name>` whose held pose the worm takes, for a record whose missile sprite hides its round), sprites, `sprite_overrides`, sounds, hold, `worm_sprites`, `worm_sprites_animate`, `worm_sprites_toggle` (`key = "plus_key"`, optional `off_key = "minus_key"` so + turns it on and - off, and `worm_sprites = {}` to share a mode with no sheets), `worm_sprites_team_tint`, `cluster_sprite`, `cluster_homing_sprite`, `cluster_homing`; params for drawing (`gpu_prefix`, layer, depth, `worm_art`: the sheets of sprites a Lua actor draws in the worm's place, the worm in them, which glow with it, see [`a:gfx`](#agfx)).
+Fields read by replace. Record: `copy_from` (`stock.<name>`, copied at the stock weapon's default Power: a higher scheme Power or Upgraded switch doesn't change the copy) or wep (a .wep file), and the record as named tables: fires, handling, missile, clusters, mine, gun, strike, `jet_pack`, `armageddon` (Armageddon's meteors, an offset missile body); raw = { `[offset]` = value } for a field without a name. Behaviour: `on_fire`, `on_click`, `on_select`, `on_explode`, `on_place`, `on_proximity`, `eat_fire`, `click_finish`, click (since 0.9.9: "homing", the cursor on selection, the click marks the target and Space fires, whatever the record; the `on_fire` event gets target = { x, y }), `fire_repeat`, `stock_fire_choice`, `is_weapon`. A claim's on_fire, on_click, on_explode, on_place and on_proximity are a function (or `{ on = function }`) that spawns with `wa.actors.spawn`; a declarative `spawn = { ... }`, the claim's `actor = "drop"` and a weapon claim's `airborne` are errors in 1.0 (airborne is weapon data: `weapon.defaults = { airborne = true }`). Art and sound: name, `panel_icon`, `panel_icons`, icon, `hold_as` (a `stock.<name>` whose held pose the worm takes, for a record whose missile sprite hides its round), sprites, `sprite_overrides`, sounds, hold, `worm_sprites`, `worm_sprites_animate`, `worm_sprites_toggle` (`key = "plus_key"`, optional `off_key = "minus_key"` so + turns it on and - off, and `worm_sprites = {}` to share a mode with no sheets), `worm_sprites_team_tint`, `cluster_sprite`, `cluster_homing_sprite`, `cluster_homing`; params for drawing (`gpu_prefix`, layer, depth, `worm_art`: the sheets of sprites a Lua actor draws in the worm's place, the worm in them, which glow with it, see [`a:gfx`](#agfx)). `missile.collision_shape` (and an armageddon meteor's) is 1 to 41, the outlines WA loads (`2` is a mine's, `3` a worm's); anything else is an error, by name, in `raw`, in a `.wep` and in `wa.weapons.launch`. `clusters.bit.sprite_count` must be at least 1 when the weapon bursts into clusters (`0` is allowed otherwise). A `raw` write is checked for its offset, fire type, collision shape and, with `burst = "clusters"`, sprite count; any other wrong value can crash the game. A strike's `strike.munition` is `"mines"` or `"missiles"`, or `1` for the cut Worm Strike (which ignores the body from +0x50 on). Mine fields (`mine.*`) belong to a mines strike and missile/cluster fields (`missile.*`, `clusters.*`) to a missiles strike, shifted by the strike's body; fields for a munition the strike doesn't drop are ignored with one log warning per weapon (1.0.0 replays still write them as that DLL did).
 
 Also: `wep`, `copy_from`, `fires`, `handling`, `missile`, `clusters`, `mine`, `gun`, `strike`, `jet_pack`, `armageddon`, `raw`, `params`, `on_fire`, `on_click`, `on_select`, `on_explode`, `on_place`, `on_proximity`, `eat_fire`, `click_finish`, `click`, `fire_repeat`, `stock_fire_choice`, `is_weapon`, `name`, `panel_icon`, `panel_icons`, `hold_as`, `sprite_overrides`, `sounds`, `hold`, `worm_sprites`, `worm_sprites_animate`, `worm_sprites_toggle`, `worm_sprites_team_tint`, `worm_art`, `cluster_sprite`, `cluster_homing_sprite`, `cluster_homing`
 
@@ -583,7 +583,7 @@ Bodies the pack controls: spawn them, move them, draw them.
 
 `wa.actors.spawn{ sprite, x, y, ... }`
 
-Creates a native WA actor. An actor has only what its spawn names: no gravity, collision, looping, drowning or persisting otherwise, with a brain or without. `drown = true` frees it once it reaches the water, after its brain's frame call there when it has one (`ev.in_water`, `a:in_water()`), so it can remove itself first; 1.0 drowned only brainless actors and still does for replays it recorded. `body = { physics, shape, hits, hit_by, pushed_by, layer, mask }` (see [`body.pushed_by`](#bodypushed_by)) chooses its outline, outgoing movement, incoming attackers, how hard what runs into it pushes it, its WA collision layer ("object" or "missile") and the mask it stamps. `body.mask = true` stamps the body's outline as land each frame; `body.mask = { worms, land, weapons, actors, rope }` names the parts. `only_worms = true` beside `worms` (`{ worms = true, only_worms = true }`, optionally with `rope`) makes an outline only worms collide with, a worm's own shots included; it is refused with `weapons` or `actors`, `wa.world.trace` and `wa.land.column` don't meet it, and `worm:fits` does. shape is worm (default), missile, sprite (registered sprite frame zero), or a pack-relative image path; a bare image uses no sprite slot and works with sprite=false. hits defaults to {}; `hit_by` defaults to `"all"`. Without a `body` nothing collides with the actor or hits it. Other keys: sprite, x, y, vx, vy, origin, owner, gravity (a factor, 1 normal and 0 none), `damage_terrain`, `damage_worms`, drown, persist, visible, loop, magnetic, grab (true, false, "worm" or "projectile": what a tool that picks things up may do with it), cursor, explode, visibility (a worm: draw only where it is visible), on = { frame, land, hit, touched, contact } (a frame call after `a:sleep` carries ev.slept, the calls skipped). owner is a worm or actor; left out, a simulation callback's own worm or actor. `owner = "none"` spawns an actor of no team (Project X's team 0), as one whose owner WA freed: what it fires, launches, lays or blasts is no team's. Without either, the spawn errors. A spawn's kind, from, on_explode, collide*, as_object, screen, cluster, shape, solid and mask* keys are errors that name the new form.
+Creates a native WA actor. An actor has only what its spawn names: no gravity, collision, looping, drowning or persisting otherwise, with a brain or without. `drown = true` frees it once it reaches the water, after its brain's frame call there when it has one (`ev.in_water`, `a:in_water()`), so it can remove itself first; 1.0 drowned only brainless actors and still does for replays it recorded. `holds_turn = true` (post-1.0) makes WA wait for the actor as it waits for a moving mine: no damage is shown and the next turn doesn't start until the actor is gone or lets go; an actor that never lets go stops the match, and older DLLs ignore the spawn field. `body = { physics, shape, hits, hit_by, pushed_by, layer, mask }` (see [`body.pushed_by`](#bodypushed_by)) chooses its outline, outgoing movement, incoming attackers, how hard what runs into it pushes it, its WA collision layer ("object" or "missile") and the mask it stamps. `body.mask = true` stamps the body's outline as land each frame; `body.mask = { worms, land, weapons, actors, rope }` names the parts. `only_worms = true` beside `worms` (`{ worms = true, only_worms = true }`, optionally with `rope`) makes an outline only worms collide with, a worm's own shots included; it is refused with `weapons` or `actors`, `wa.world.trace` and `wa.land.column` don't meet it, and `worm:fits` does. shape is worm (default), missile, sprite (registered sprite frame zero), or a pack-relative image path; a bare image uses no sprite slot and works with sprite=false. hits defaults to {}; `hit_by` defaults to `"all"`. Without a `body` nothing collides with the actor or hits it. Other keys: sprite, x, y, vx, vy, origin, owner, gravity (a factor, 1 normal and 0 none), `damage_terrain`, `damage_worms`, drown, `holds_turn`, persist, visible, loop, magnetic, grab (true, false, "worm" or "projectile": what a tool that picks things up may do with it), cursor, explode, visibility (a worm: draw only where it is visible), on = { frame, land, hit, touched, contact } (a frame call after `a:sleep` carries ev.slept, the calls skipped). owner is a worm or actor; left out, a simulation callback's own worm or actor. `owner = "none"` spawns an actor of no team (Project X's team 0), as one whose owner WA freed: what it fires, launches, lays or blasts is no team's. Without either, the spawn errors. A spawn's kind, from, on_explode, collide*, as_object, screen, cluster, shape, solid and mask* keys are errors that name the new form.
 
 Units: position px
 
@@ -629,11 +629,11 @@ Also: `light`, `actor.light`
 
 ### Actor fields
 
-x, y, vx, vy and facing read and write; id, kind and owner read only. `alive` is whether it still lives (read only; false once removed, exploded or drowned). `grab` is what a tool that picks things up may do with it: true (an object, the default), false (never), `"worm"` (it stands for its owner) or `"projectile"` (it is in flight), nil for true; writes from simulation callbacks. `gravity` is a factor as `worm.gravity`: 1 normal, 0 none; a nonzero factor has WA move the actor, and writes need simulation callbacks. `visible` is drawn or not on this machine (any callback). `camera` is nil or false for no request, or a priority 0..13 that asks for the camera at the actor every frame, as `worm.camera` and `object.camera` set their own (any callback).
+x, y, vx, vy and facing read and write; id, kind and owner read only. `alive` is whether it still lives (read only; false once removed, exploded or drowned). `grab` is what a tool that picks things up may do with it: true (an object, the default), false (never), `"worm"` (it stands for its owner) or `"projectile"` (it is in flight), nil for true; writes from simulation callbacks. `gravity` is a factor as `worm.gravity`: 1 normal, 0 none; a nonzero factor has WA move the actor, and writes need simulation callbacks. `holds_turn` (post-1.0) makes WA wait for the actor as it waits for a moving mine: no damage is shown and the next turn doesn't start until the actor is gone or the field is false; reads anywhere, writes need simulation callbacks. An actor that never lets go stops the match. `visible` is drawn or not on this machine (any callback). `camera` is nil or false for no request, or a priority 0..13 that asks for the camera at the actor every frame, as `worm.camera` and `object.camera` set their own (any callback).
 
 Units: x, y px · vx, vy px/frame
 
-Also: `a.x`, `a.y`, `a.vx`, `a.vy`, `a.facing`, `a.id`, `a.kind`, `a.owner`, `a.alive`, `a.grab`, `a.gravity`, `a.visible`, `a.camera`
+Also: `a.x`, `a.y`, `a.vx`, `a.vy`, `a.facing`, `a.id`, `a.kind`, `a.owner`, `a.alive`, `a.grab`, `a.gravity`, `a.holds_turn`, `a.visible`, `a.camera`
 
 ### `a:move`
 
@@ -679,7 +679,7 @@ Also: `contact`, `ev.surface_nx`, `ev.surface_ny`
 
 `on = { hit = function(a, hit) end }`
 
-WA's blasts and hits on the actor go here instead of to its speed: hit.kind (`"blast"`, or the hit's name: see [Hit kinds](#hit-kinds)), hit.x, hit.y, hit.vx, hit.vy (the push WA would give), hit.damage (after distance falloff), hit.team. Blasts, `wa.world.blast`'s among them, also give hit.`power`, the damage before falloff. hit.`hit_kind` was removed in 0.9.83; reading it is an error.
+WA's blasts and hits on the actor go here instead of to its speed: hit.kind (`"blast"`, or the hit's name: see [Hit kinds](#hit-kinds)), hit.x, hit.y, hit.vx, hit.vy (the push WA would give), hit.damage (after distance falloff), hit.team. Blasts, `wa.world.blast`'s among them, also give hit.`power`, the damage before falloff. The handler may write the actor's fields when reached through `a:hit` or `a:explode` (post-1.0; 1.0.0 replays keep refusing). hit.`hit_kind` was removed in 0.9.83; reading it is an error.
 
 Units: px, px/frame
 
@@ -713,7 +713,7 @@ Skips the actor's next `frames` frame calls (0 to 3000; 0 wakes it), for one wit
 
 `a:hit(damage, vx, vy, kind)`
 
-Sends the actor WA's hit through its own handler, as a gun or a flame reaches it: `body.hit_by` filters it, and `on.hit` (or, without one, WA's push) takes it. Use it to hit an actor another pack spawned. `damage` 0..10000; `kind` (see [Hit kinds](#hit-kinds)) the Prod's when left out. Returns false when the actor is gone or refuses it. Simulation callbacks only. Since 0.9.83.
+Sends the actor WA's hit through its own handler, as a gun or a flame reaches it: `body.hit_by` filters it, and `on.hit` (or, without one, WA's push) takes it. Use it to hit an actor another pack spawned. The `on.hit` handler runs inside this call and may write the actor's fields there (post-1.0; 1.0.0 replays keep refusing). `damage` 0..10000; `kind` (see [Hit kinds](#hit-kinds)) the Prod's when left out. Returns false when the actor is gone or refuses it. Simulation callbacks only. Since 0.9.83.
 
 Units: push px/frame
 
@@ -721,7 +721,7 @@ Units: push px/frame
 
 `a:explode{ ... }`
 
-Blows it up with WA's explosion.
+Blows it up with WA's explosion. Its `on.hit` handler runs inside the call and may write the actor's fields there (post-1.0; 1.0.0 replays keep refusing).
 
 ### `a:remove`
 
@@ -825,13 +825,13 @@ Also: `wa.oil.all`
 
 ### `wa.fire.spawn`
 
-`wa.fire.spawn{ owner, x, y, vx, vy, count, duration, damage, up_power, decay_mode, damage_scale, knock_scale, tint }`
+`wa.fire.spawn{ owner, x, y, vx, vy, count, duration, damage, up_power, decay_mode, damage_scale, knock_scale, tint, camera }`
 
-Starts one of WA's fires. `decay_mode` is how its flames go out: `"at_turn_start"` (the default, Petrol Bomb) or `"instant"` (Flamethrower, Napalm Strike, oil drum); `wa.fire.repel` moves only instant flames.
+Starts one of WA's fires. `decay_mode` is how its flames go out: `"at_turn_start"` (the default, Petrol Bomb) or `"instant"` (Flamethrower, Napalm Strike, oil drum); `wa.fire.repel` moves only instant flames. `camera = false` keeps the fire from moving the camera, and a priority `0..13` asks at that priority, as `object.camera`. An `"instant"` fire asks for the camera at priority 6 every frame it burns; an `"at_turn_start"` one never does. Display only; spread flames don't inherit it.
 
 Units: position px · speed px/frame · duration ms · up\_power native integer · decay_mode name · scales factor · tint 0xRRGGBB
 
-Also: `damage_scale`, `knock_scale`
+Also: `damage_scale`, `knock_scale`, `camera`
 
 ### `wa.fire.repel`
 
@@ -1134,7 +1134,7 @@ A key held across a turn change stays suppressed until it is released and presse
 
 A key the pack never declared reads false and warns once per key per match in `wkLua.log`: `WARN wa.keys.pressed: key 'q' (0x51) is not watched; call wa.keys.watch(...) at pack load (returning false)`. It does not raise, so a forgotten `watch` call is quiet rather than a crash.
 
-Simulation callbacks only.
+Use it in simulation callbacks. A draw or HUD callback that reads it sees the current value for display only and takes no input sample for the simulation.
 
 Also: `pressed`
 
@@ -1302,7 +1302,7 @@ Also: `wa.math.sin`, `wa.math.cos`, `wa.math.atan`
 
 ## Events
 
-Hooks a pack registers with `wa.on`, and the stock message names. A callback whose loop never ends is stopped: each engine call into Lua may take 50,000,000 loop steps and calls (the mod files' top level and `install` together at match start, 500,000,000), past which the callback raises an error at the file and line it was on and the event's later handlers fail with it that frame.
+Hooks a pack registers with `wa.on`, and the stock message names. Registering a hook is an error inside `wa.on.draw` or `wa.on.hud`; hooks still register while a pack loads. A callback whose loop never ends is stopped: each engine call into Lua may take 50,000,000 loop steps and calls (the mod files' top level and `install` together at match start, 500,000,000), past which the callback raises an error at the file and line it was on and the event's later handlers fail with it that frame.
 
 ### `wa.on.turn_start`
 
@@ -1506,7 +1506,7 @@ Units: px
 
 `wa.draw.random(...)`
 
-A random number for looks only, never for the simulation.
+A random number for looks only, never for the simulation: `0 <= r < 1`, different on every machine. Inside `wa.on.draw` or `wa.on.hud` only; it is an error elsewhere.
 
 ### `wa.draw.fraction`
 
@@ -1902,7 +1902,7 @@ Whether WA's AI is stopped for that computer team this turn. Safe in any callbac
 
 `wa.inventory.create{ id, slots }`
 
-A pack's per-worm weapon store, above WA's team ammo.
+A pack's per-worm weapon store, above WA's team ammo. Creating a store and every write (`set`, `add`, `remove`, `clear`, `deal`, `transfer`, `apply`) are refused inside `wa.on.draw` and `wa.on.hud`; they work while a pack loads.
 
 ### `inventory:get`
 

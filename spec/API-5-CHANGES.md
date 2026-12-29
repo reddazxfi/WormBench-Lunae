@@ -447,6 +447,38 @@ test for them before calling on an older DLL.
   `angle`, with `step`, `min` and `max`) and preview layers accept `repeat`
   (draws the frame once per step along a length field), used by map objects
   such as ladders.
+- `a.holds_turn` (read anywhere, written from simulation callbacks) and
+  `holds_turn = true` in `wa.actors.spawn`: WA waits for the actor as it waits
+  for a moving mine, showing no damage and starting no next turn until the
+  actor is gone or lets go. An actor that never lets go stops the match;
+  older DLLs ignore the spawn field.
+- `wa.fire.spawn` takes optional `camera = false | 0..13`, as `object.camera`.
+  An `"instant"` fire asks for the camera at priority 6 every frame it burns and
+  an `"at_turn_start"` one never asks; `false` keeps it from moving the camera
+  and a priority asks at that one. Display only; spread flames don't inherit it.
+- An actor's `on.hit` handler runs inside `a:hit` and `a:explode` and may write
+  the actor's fields there (post-1.0; 1.0.0 replays keep refusing). The same
+  writable-field change covers worms and world objects reached by an `on.hit`
+  callback.
+- Drawing and the simulation refuse each other's calls: `wa.draw.random` is
+  an error outside `wa.on.draw` and `wa.on.hud`; `wa.on.*` registration,
+  `wa.weapons.retarget` and inventory writes (including `wa.inventory.create`)
+  are errors inside them, though they still work while a pack loads. Reading
+  `wa.keys` or the pointer while drawing sees the current value for display
+  only and takes no input sample for the simulation.
+- `tostring`, `print` and `string.format`'s `%s` show an object's type without
+  its address; `%p` in `string.format` is an error.
+- `strike.munition` chooses the strike's body: `"mines"` (0) uses `mine.*` and
+  `"missiles"` (2) uses `missile.*`/`clusters.*`, shifted for the strike; `1`
+  is the cut Worm Strike and ignores the body. Fields for a munition a strike
+  doesn't drop are ignored with one log warning per weapon, not refused (1.0.0
+  replays still write them as 1.0 did). The editor's record fields mark each
+  strike body field with its `munition`.
+- `missile.collision_shape` (and an armageddon meteor's) must be 1..41, and
+  `clusters.bit.sprite_count` at least 1 when bursting into clusters, in named
+  fields, `raw`, `.wep` files and `wa.weapons.launch`; a `.wep` may leave 0 in
+  a body it never uses. A `raw` write is checked for its offset, fire type,
+  collision shape and cluster sprite count; other wrong values can crash.
 
 ## Generated contract in 1.0
 

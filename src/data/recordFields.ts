@@ -22,8 +22,10 @@ export interface RecordFieldRow {
   families: string[];
   /** 1 = homing, 2 = bounce; the field exists only under that missile action. */
   action: number | null;
-  /** A missile-body field: 0x14 further on in a strike record. */
+  /** A missile- or mine-body field: 0x14 further on in a strike record. */
   body: boolean;
+  /** On a strike body field: the `strike.munition` it belongs to (0 mines, 2 missiles). */
+  munition?: number;
 }
 
 /** Missile action (`missile.action`) that gates some body fields. */
@@ -93,6 +95,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.alarm_worms",
@@ -101,6 +104,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.launch_sound",
@@ -109,6 +113,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "handling.shots",
@@ -186,57 +191,64 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     path: "mine.proximity",
     off: 60,
     kind: 'int',
-    families: ['mine'],
+    families: ['mine', 'strike'],
     action: null,
-    body: false,
+    body: true,
+    munition: 0,
   },
   {
     path: "mine.arm",
     off: 64,
     kind: 'int',
-    families: ['mine'],
+    families: ['mine', 'strike'],
     action: null,
-    body: false,
+    body: true,
+    munition: 0,
   },
   {
     path: "mine.detects",
     off: 68,
     kind: 'int', values: [['land', 2], ['worms', 60], ['worms_normal', 4], ['worms_acting', 8], ['worms_jumping', 16], ['worms_roping', 32], ['worms_frozen', 64], ['worms_frozen_moving', 128], ['canisters', 512], ['mines', 1024], ['crates', 2048], ['donor_cards', 4096], ['graves', 8192], ['missiles', 32768], ['arrows', 65536], ['objects', 131072], ['water', 4194304]],
-    families: ['mine'],
+    families: ['mine', 'strike'],
     action: null,
-    body: false,
+    body: true,
+    munition: 0,
   },
   {
     path: "mine.fuse",
     off: 72,
     kind: 'int',
-    families: ['mine'],
+    families: ['mine', 'strike'],
     action: null,
-    body: false,
+    body: true,
+    munition: 0,
   },
   {
     path: "mine.explosion.bias",
     off: 76,
     kind: 'int',
-    families: ['mine'],
+    families: ['mine', 'strike'],
     action: null,
-    body: false,
+    body: true,
+    munition: 0,
   },
   {
     path: "mine.explosion.push_pct",
     off: 80,
     kind: 'int',
-    families: ['mine'],
+    families: ['mine', 'strike'],
     action: null,
-    body: false,
+    body: true,
+    munition: 0,
   },
   {
     path: "mine.explosion.power",
     off: 84,
     kind: 'int',
-    families: ['mine'],
+    families: ['mine', 'strike'],
     action: null,
-    body: false,
+    body: true,
+    munition: 0,
   },
   {
     path: "arrow.damage",
@@ -469,6 +481,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.explosion.bias",
@@ -477,6 +490,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.explosion.push_pct",
@@ -485,6 +499,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.explosion.power",
@@ -493,6 +508,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.explosion.variation",
@@ -501,6 +517,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.sprite",
@@ -509,6 +526,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.animation",
@@ -517,6 +535,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.trail.sprite",
@@ -525,6 +544,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.trail.power",
@@ -533,6 +553,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.trail.speed",
@@ -541,6 +562,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.trail.bubbles_per_second",
@@ -549,6 +571,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.speed_pct",
@@ -557,6 +580,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.wind_pct",
@@ -565,6 +589,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.random_motion",
@@ -573,6 +598,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.gravity_pct",
@@ -581,6 +607,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.countdown",
@@ -589,6 +616,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.fuse",
@@ -597,6 +625,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.flight_sound",
@@ -605,6 +634,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.explosion_sound.enabled",
@@ -613,6 +643,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.explosion_sound.sound",
@@ -621,6 +652,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.explosion_sound.before",
@@ -629,6 +661,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.explode_on_space",
@@ -637,6 +670,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.action",
@@ -645,6 +679,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.bounce.hits",
@@ -653,6 +688,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.impact_particles",
@@ -661,6 +697,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.bounce.bounciness",
@@ -669,6 +706,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.bounce.terrain_keep_speed_pct",
@@ -677,6 +715,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.bounce.sound",
@@ -685,6 +724,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.bounce.contact_sides",
@@ -693,6 +733,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.bounce.extra_reverse_chance_pct",
@@ -701,6 +742,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.bounce.explosion.bias",
@@ -709,6 +751,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.bounce.explosion.push_pct",
@@ -717,6 +760,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.bounce.explosion.power",
@@ -725,6 +769,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.bounce.explosion.variation",
@@ -733,6 +778,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.bounce.max_bounces",
@@ -741,6 +787,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.homing.sprite",
@@ -749,6 +796,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 1,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.homing.animation",
@@ -757,6 +805,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 1,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.homing.trail.sprite",
@@ -765,6 +814,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 1,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.homing.trail.power",
@@ -773,6 +823,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 1,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.homing.trail.speed",
@@ -781,6 +832,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 1,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.homing.trail.bubbles_per_second",
@@ -789,6 +841,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 1,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.homing.kind",
@@ -797,6 +850,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 1,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.homing.arm",
@@ -805,6 +859,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 1,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.homing.time",
@@ -813,6 +868,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 1,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.roam.hits",
@@ -821,6 +877,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.roam.flight_hits",
@@ -829,6 +886,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.roam.walk_speed",
@@ -837,6 +895,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.roam.step_height",
@@ -845,6 +904,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.roam.edge_jump.angle_deg",
@@ -853,6 +913,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.roam.edge_jump.speed",
@@ -861,6 +922,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.roam.edge_jump.sound",
@@ -869,6 +931,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.roam.jump.angle_deg",
@@ -877,6 +940,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.roam.jump.speed",
@@ -885,6 +949,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.roam.jump.sound",
@@ -893,6 +958,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.roam.terrain_offset",
@@ -901,6 +967,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.roam.gas.start_delay_ms",
@@ -909,6 +976,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.roam.gas.poison_power",
@@ -917,6 +985,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.roam.gas.animal_sprite",
@@ -925,6 +994,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.dig.sound",
@@ -933,6 +1003,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 4,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.dig.dive_sprite",
@@ -941,6 +1012,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 4,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.dig.sprite_1",
@@ -949,6 +1021,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 4,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.dig.sprite_2",
@@ -957,6 +1030,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 4,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.dig.sprite_3",
@@ -965,6 +1039,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 4,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.burst",
@@ -973,6 +1048,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.fire.spread_generations",
@@ -981,6 +1057,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.fire.decay_mode",
@@ -989,6 +1066,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.count",
@@ -997,6 +1075,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.angle",
@@ -1005,6 +1084,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.spread",
@@ -1013,6 +1093,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.launch_power_pct",
@@ -1021,6 +1102,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.power_variation_pct",
@@ -1029,6 +1111,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.fire.spread_delay_ms",
@@ -1037,6 +1120,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "missile.fire.burn_time_ms",
@@ -1045,6 +1129,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.sprite_count",
@@ -1053,6 +1138,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "sheep.flight_1",
@@ -1061,6 +1147,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "sheep.flight_2",
@@ -1069,6 +1156,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "sheep.takeoff_sound",
@@ -1077,6 +1165,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "sheep.flight_sound",
@@ -1085,6 +1174,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.ends_on_contact",
@@ -1093,6 +1183,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.explosion.bias",
@@ -1101,6 +1192,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.explosion.push_pct",
@@ -1109,6 +1201,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.explosion.power",
@@ -1117,6 +1210,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.explosion.variation",
@@ -1125,6 +1219,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.sprite",
@@ -1133,6 +1228,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.animation",
@@ -1141,6 +1237,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.trail.sprite",
@@ -1149,6 +1246,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.trail.power",
@@ -1157,6 +1255,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.trail.speed",
@@ -1165,6 +1264,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.trail.bubbles_per_second",
@@ -1173,6 +1273,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.speed_pct",
@@ -1181,6 +1282,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.wind_pct",
@@ -1189,6 +1291,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.random_motion",
@@ -1197,6 +1300,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.gravity_pct",
@@ -1205,6 +1309,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.countdown",
@@ -1213,6 +1318,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.fuse",
@@ -1221,6 +1327,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.flight_sound",
@@ -1229,6 +1336,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.explosion_sound.enabled",
@@ -1237,6 +1345,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.explosion_sound.sound",
@@ -1245,6 +1354,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.explosion_sound.before",
@@ -1253,6 +1363,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.explode_on_space",
@@ -1261,6 +1372,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.action",
@@ -1269,6 +1381,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.bounce.hits",
@@ -1277,6 +1390,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.impact_particles",
@@ -1285,6 +1399,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: null,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.bounce.bounciness",
@@ -1293,6 +1408,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.bounce.terrain_keep_speed_pct",
@@ -1301,6 +1417,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.bounce.sound",
@@ -1309,6 +1426,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.bounce.contact_sides",
@@ -1317,6 +1435,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.bounce.extra_reverse_chance_pct",
@@ -1325,6 +1444,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.bounce.explosion.bias",
@@ -1333,6 +1453,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.bounce.explosion.push_pct",
@@ -1341,6 +1462,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.bounce.explosion.power",
@@ -1349,6 +1471,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.bounce.explosion.variation",
@@ -1357,6 +1480,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.bounce.max_bounces",
@@ -1365,6 +1489,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 2,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.homing.sprite",
@@ -1373,6 +1498,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 1,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.homing.animation",
@@ -1381,6 +1507,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 1,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.homing.trail.sprite",
@@ -1389,6 +1516,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 1,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.homing.trail.power",
@@ -1397,6 +1525,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 1,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.homing.trail.speed",
@@ -1405,6 +1534,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 1,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.homing.trail.bubbles_per_second",
@@ -1413,6 +1543,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 1,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.homing.kind",
@@ -1421,6 +1552,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 1,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.homing.arm",
@@ -1429,6 +1561,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 1,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.homing.time",
@@ -1437,6 +1570,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 1,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.roam.hits",
@@ -1445,6 +1579,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.roam.flight_hits",
@@ -1453,6 +1588,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.roam.walk_speed",
@@ -1461,6 +1597,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.roam.step_height",
@@ -1469,6 +1606,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.roam.edge_jump.angle_deg",
@@ -1477,6 +1615,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.roam.edge_jump.speed",
@@ -1485,6 +1624,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.roam.edge_jump.sound",
@@ -1493,6 +1633,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.roam.jump.angle_deg",
@@ -1501,6 +1642,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.roam.jump.speed",
@@ -1509,6 +1651,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.roam.jump.sound",
@@ -1517,6 +1660,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.roam.terrain_offset",
@@ -1525,6 +1669,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.roam.gas.start_delay_ms",
@@ -1533,6 +1678,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.roam.gas.poison_power",
@@ -1541,6 +1687,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.roam.gas.animal_sprite",
@@ -1549,6 +1696,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 3,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.dig.sound",
@@ -1557,6 +1705,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 4,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.dig.dive_sprite",
@@ -1565,6 +1714,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 4,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.dig.sprite_1",
@@ -1573,6 +1723,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 4,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.dig.sprite_2",
@@ -1581,6 +1732,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 4,
     body: true,
+    munition: 2,
   },
   {
     path: "clusters.bit.dig.sprite_3",
@@ -1589,6 +1741,7 @@ export const RECORD_FIELDS: RecordFieldRow[] = [
     families: ['missile', 'strike'],
     action: 4,
     body: true,
+    munition: 2,
   },
   {
     path: "armageddon.meteor.collision_shape",

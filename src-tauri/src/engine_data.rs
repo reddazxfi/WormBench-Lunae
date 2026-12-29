@@ -384,6 +384,7 @@ pub static HANDLE_ALL_MEMBERS: &[(&str, &[&str])] = &[
         "vy",
         "facing",
         "gravity",
+        "holds_turn",
         "visible",
         "camera",
         "collision_ignore",

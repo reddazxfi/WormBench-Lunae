@@ -37,6 +37,7 @@ interface EngineRow {
   families: string[];
   action: number | null;
   body: boolean;
+  munition?: number;
 }
 
 type RecordFieldKind = 'int' | 'bool' | 'sprite' | 'number' | 'enum';
@@ -105,8 +106,10 @@ lines.push('  /** Weapon families whose records have the field. */');
 lines.push('  families: string[];');
 lines.push('  /** 1 = homing, 2 = bounce; the field exists only under that missile action. */');
 lines.push('  action: number | null;');
-lines.push('  /** A missile-body field: 0x14 further on in a strike record. */');
+lines.push('  /** A missile- or mine-body field: 0x14 further on in a strike record. */');
 lines.push('  body: boolean;');
+lines.push('  /** On a strike body field: the `strike.munition` it belongs to (0 mines, 2 missiles). */');
+lines.push('  munition?: number;');
 lines.push('}');
 lines.push('');
 lines.push('/** Missile action (`missile.action`) that gates some body fields. */');
@@ -125,6 +128,7 @@ for (const r of rows) {
   lines.push(`    families: [${r.families.map((f) => `'${f}'`).join(', ')}],`);
   lines.push(`    action: ${r.action === null ? 'null' : r.action},`);
   lines.push(`    body: ${r.body},`);
+  if (r.munition !== undefined) lines.push(`    munition: ${r.munition},`);
   lines.push('  },');
 }
 lines.push('];');

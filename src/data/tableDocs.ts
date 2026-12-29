@@ -59,6 +59,8 @@ export interface TableField {
   families?: string[];
   /** Missile action that must be set for the field to apply (`bounce`, `homing`). */
   action?: string;
+  /** Strike munition that uses a strike body field (`mines`, `missiles`). */
+  munition?: string;
   /** Engine record offset, shown as provenance on record leaves. */
   offset?: number;
   /** The engine rejects the call without it. */
@@ -102,7 +104,8 @@ const RECORD_NOTES: Record<string, string> = {
   plane: 'Stock sprite name or ID for the strike plane.',
   count: 'Number of munitions dropped by the strike.',
   spacing: 'Horizontal spacing between munitions, in px.',
-  munition: 'Munition type dropped by the strike.',
+  collision_shape: 'Collision outline preset, 1 to 41 (2 is a mine\'s, 3 a worm\'s). Anything else is an error, in named fields, raw, .wep and launch.',
+  munition: 'Munition the strike drops: `mines` (0) or `missiles` (2); `1` is the cut Worm Strike, which ignores the body fields. Fields for another munition are ignored with one log warning per weapon.',
   proximity: 'Detection radius, in px.',
   arm: 'Arm delay, in ms.',
   detects: 'Detection flags.',
@@ -133,7 +136,7 @@ const RECORD_NOTES: Record<string, string> = {
   burst: 'What the body bursts into when it ends.',
   angle: 'Launch angle of the cluster fan.',
   spread: 'Spread of the cluster fan, in degrees.',
-  'bit.sprite_count': 'Number of distinct cluster sprites in the fan.',
+  'bit.sprite_count': 'Number of distinct cluster sprites in the fan. Must be at least 1 when the weapon bursts into clusters (0 is allowed when it does not).',
   'bit.explosion.power': 'Blast power of each cluster.',
   'bit.explosion.bias': 'Downward pixel offset of each cluster blast.',
   'bit.explosion.push_pct': 'Push force of each cluster blast, in percent.',
@@ -156,9 +159,9 @@ const GROUP_NOTES: Record<string, string> = {
   handling: 'Turn handling: shots, retreat, and whether firing ends the turn.',
   missile: 'Missile body: blast, art, trail, physics, action, and burst.',
   clusters: 'Cluster fan a missile bursts into, including per-cluster settings.',
-  mine: 'Mine record: proximity, arming, and blast.',
+  mine: 'Mine record: proximity, arming, and blast (also a mine strike\'s body when `strike.munition` is `mines`).',
   gun: 'Hitscan gun record: bullets and damage.',
-  strike: 'Strike record: plane, munitions, and spacing.',
+  strike: 'Strike record: plane, munitions, and spacing. Body fields follow `strike.munition`; fields for another munition are ignored with a log warning.',
   jet_pack: 'Jet pack record: fuel.',
   utility: 'Native turn utility effect: low gravity, fast walk, laser sight, invisibility, damage x2, crate spy, double turn time, or crate shower.',
   parachute: 'Parachute record: wind response.',
@@ -232,6 +235,7 @@ function recordTree(prefix: string): TableField[] {
         node.values = row.values;
         node.families = row.families;
         node.action = row.action === null ? undefined : RECORD_ACTIONS[row.action];
+        node.munition = row.munition === 0 ? 'mines' : row.munition === 2 ? 'missiles' : undefined;
         node.offset = row.off;
         node.description = noteFor(prefix, key);
       } else {
@@ -445,7 +449,7 @@ const WEAPON_CLAIM_FIELDS: TableField[] = [
     description:
       'Two flying-sheep sheets `{ first, second }` as mod-relative `.png` paths. Use `sheep.flight_1` / `sheep.flight_2` for stock sprites.',
   },
-  { name: 'raw', kind: 'table', type: '[offset] = int', description: 'Raw dword writes by record offset, like `[0x50] = 7`. Checked against the field table.' },
+  { name: 'raw', kind: 'table', type: '[offset] = int', description: 'Raw dword writes by record offset, like `[0x50] = 7`. Checked for the offset, fire type, collision shape (1..41) and, on a cluster burst, sprite count (at least 1); any other wrong value can crash the game.' },
 ];
 
 const LAUNCH_GONE: TableField[] = [
@@ -581,6 +585,7 @@ const SPAWN: TableDoc = {
     { name: 'gravity', kind: 'number', type: 'factor', description: 'Gravity scale factor (`1` normal, `0` none). Default 0.' },
     { name: 'magnetic', kind: 'number', type: '0..1000', description: 'Automatic magnetic response multiplier. Default 0 (opted out); fields sum in creation order before movement.' },
     { name: 'grab', kind: 'any', type: 'true | false | "worm" | "projectile"', description: 'How pickup tools treat this actor: `true` (object, default), `false` (ignore), `"worm"` (represents owner), or `"projectile"` (in flight).' },
+    { name: 'holds_turn', kind: 'bool', description: 'Post-1.0. Default false. With true, WA waits for the actor as it waits for a moving mine: no damage is shown and the next turn doesn\'t start until the actor is gone or lets go (`a.holds_turn = false`). An actor that never lets go stops the match. Older DLLs ignore the spawn field.' },
     { name: 'loop', kind: 'bool', description: 'Loop the animation. Default false.' },
     { name: 'damage_terrain', kind: 'bool', description: 'Explosion damages terrain. Defaults to true when `explode` is set.' },
     { name: 'damage_worms', kind: 'bool', description: 'Explosion damages worms. Defaults to true when `explode` is set.' },
@@ -1213,7 +1218,7 @@ const WEAPON_RETARGET: TableDoc = {
   summary: 'Swaps the flight and cluster sprites of a placed weapon at runtime.',
   usedBy: ['wa.weapons.retarget'],
   source: 'crates/lua-host/src/api.rs (weapons.retarget)',
-  note: 'Simulation callbacks only. Sprites use WA sprite names.',
+  note: 'Setup or simulation callbacks only; refused inside `wa.on.draw` and `wa.on.hud`. Sprites use WA sprite names.',
   example: 'wa.weapons.retarget({ weapon = "stock.bazooka", sprite = "banana" })',
   fields: [
     { name: 'weapon', kind: 'string', type: 'weapon id', required: true, description: 'Placed weapon to retarget.' },
@@ -1398,6 +1403,7 @@ const FIRE_SPAWN: TableDoc = {
     { name: 'damage_scale', kind: 'number', description: 'Damage multiplier.' },
     { name: 'knock_scale', kind: 'number', description: 'Knockback multiplier.' },
     { name: 'tint', kind: 'int', type: '0xRRGGBB', description: 'Flame tint.' },
+    { name: 'camera', kind: 'any', type: 'false | 0..13', description: 'Post-1.0. What becomes of the fire\'s camera requests, as `object.camera`: `false` keeps it from moving the camera, a priority `0..13` asks at that priority, nil asks as WA does. An `instant` fire asks at priority 6 every frame it burns; an `at_turn_start` one never asks. Display only; spread flames don\'t inherit it.' },
   ],
 };
 
@@ -1425,7 +1431,7 @@ const INVENTORY_CREATE: TableDoc = {
   summary: 'Creates a mod-scoped virtual inventory store keyed by worm ID.',
   usedBy: ['wa.inventory.create'],
   source: 'crates/lua-host/src/api.rs (inventory.create)',
-  note: 'Setup or simulation callbacks. The store can hold classes, drafting pools, and Highlander rules.',
+  note: 'Setup, install or simulation callbacks; refused inside `wa.on.draw` and `wa.on.hud`. The store can hold classes, drafting pools, and Highlander rules.',
   example: 'local inv = wa.inventory.create({ id = "loot", slots = { "stock.bazooka", "stock.grenade" } })',
   fields: [
     { name: 'id', kind: 'string', required: true, description: 'Store ID, unique within the mod.' },

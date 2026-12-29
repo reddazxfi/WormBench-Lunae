@@ -27,6 +27,7 @@ interface EngineRow {
   families: string[];
   action: number | null;
   body: boolean;
+  munition?: number;
 }
 
 /** Mirrors normalizeKind in scripts/genRecordFields.ts. */
@@ -61,6 +62,7 @@ describe('recordFields.ts mirrors the engine field table', () => {
         families: r.families,
         action: r.action,
         body: r.body,
+        ...(r.munition === undefined ? {} : { munition: r.munition }),
       };
     });
     expect(RECORD_FIELDS).toEqual(expected);
@@ -110,5 +112,13 @@ describe('recordFields.ts mirrors the engine field table', () => {
     const body = RECORD_FIELDS.find((r) => r.path === 'missile.explosion.power')!;
     expect(bit.families).toEqual(body.families);
     expect(bit.body).toBe(true);
+  });
+
+  it('marks strike body fields with the munition that uses them', () => {
+    const mineShape = RECORD_FIELDS.find((r) => r.path === 'mine.proximity')!;
+    expect(mineShape.families).toEqual(['mine', 'strike']);
+    expect(mineShape.munition).toBe(0);
+    const missileShape = RECORD_FIELDS.find((r) => r.path === 'missile.collision_shape')!;
+    expect(missileShape.munition).toBe(2);
   });
 });
