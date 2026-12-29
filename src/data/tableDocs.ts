@@ -557,7 +557,7 @@ const SPAWN: TableDoc = {
     { name: 'vy', kind: 'number', type: 'px/frame', description: 'Initial vertical speed. Default 0.' },
     { name: 'owner', kind: 'handle', type: 'worm or actor handle', description: 'Owning worm or actor. Defaults to the callback worm or actor (`"none"` for neutral; required when the callback has neither).' },
     { name: 'sprite', kind: 'sprite', type: 'name | false | true', description: 'Sprite sheet. `false` hides it; `true` keeps the inherited sheet.' },
-    { name: 'visibility', kind: 'handle', type: 'worm', description: 'Draw the actor only where that worm is visible.' },
+    { name: 'visibility', kind: 'handle', type: 'worm | actor | object', description: 'Draw the actor only where that entity is visible.' },
     { name: 'frame', kind: 'int', description: 'Starting animation frame.' },
     { name: 'origin', kind: 'enum', type: '"center" | "bottom"', values: [['center', 'center'], ['bottom', 'bottom']], description: 'Sprite anchor point. Default "center".' },
     {
@@ -691,7 +691,7 @@ const BRUSH_SPEC: TableDoc = {
   usedBy: ['wa.draw.brush'],
   source: 'crates/lua-host/src/brush.rs (wa.draw.brush)',
   note:
-    'Pass `visibility` to `brush:box`, `brush:boxes`, or `brush:quads`. `sprite` is required. Draw methods work inside `wa.on.draw` only. `brush:keep` returns a handle the engine draws every frame (fill it with `kept:boxes` / `kept:quads`); `brush.width` / `brush.height` give a frame size inside `wa.on.draw`.',
+    'Pass `visibility` (a worm, actor or world object) to `brush:box`, `brush:boxes`, or `brush:quads`. `sprite` is required. Draw methods work inside `wa.on.draw` only. `brush:keep` returns a handle the engine draws every frame (fill it with `kept:boxes` / `kept:quads`); a brush with `glow` or `tint` can\'t be kept. `brush.width` / `brush.height` give a frame size inside `wa.on.draw`.',
   example: `local glow = wa.draw.brush({
   sprite = "sprites/Glow.png",
   blend = "add",
@@ -709,7 +709,8 @@ end)`,
     { name: 'colors', kind: 'table', type: '{ c1, c2, c3, c4 }', description: 'Per-corner tint; overrides `color`.' },
     { name: 'uv', kind: 'table', type: '{ u0, v0, u1, v1 }', description: 'Frame sub-rectangle (0..1 each). Defaults to the full frame.' },
     { name: 'occluded_by', kind: 'table', type: '{ "terrain", "water" }', description: 'What hides the draw besides its depth: solid land, WA\'s front water.' },
-    { name: 'glow', kind: 'bool', description: 'Draws the tint glow of each draw\'s visibility worm behind it. A brush with glow can\'t be kept.' },
+    { name: 'glow', kind: 'bool', description: 'Draws the tint glow of each draw\'s visibility entity (worm, actor or world object) behind it. A brush with glow or tint can\'t be kept.' },
+    { name: 'tint', kind: 'bool', description: 'Inherits the visibility entity\'s full tint (colour, blend, light and glow); defaults to `glow`. Needs a visibility entity; a brush with glow or tint can\'t be kept.' },
     { name: 'over_labels', kind: 'bool', description: 'Front draws only: draw over the worms\' name, team and health labels too, still under fog and darkness. Errors with `depth` at `wa.depth.FRONT` or further, or with `occluded_by` water.' },
   ],
 };
@@ -1299,9 +1300,10 @@ const DRAW_QUAD: TableDoc = {
     { name: 'depth', kind: 'int', description: 'Draw depth.' },
     { name: 'uv', kind: 'table', type: '{ u0, v0, u1, v1 }', description: 'Texture coordinates.' },
     { name: 'occluded_by', kind: 'table', type: '{ "terrain", "water" }', description: 'Layers that hide the quad.' },
-    { name: 'glow', kind: 'bool', description: 'Add a glow pass.' },
+    { name: 'glow', kind: 'bool', description: 'Draws the visibility entity\'s tint glow behind it. Needs `visibility`.' },
+    { name: 'tint', kind: 'bool', description: 'Inherits the visibility entity\'s full tint (colour, blend, light and glow); defaults to `glow`. Needs `visibility`.' },
     { name: 'over_labels', kind: 'bool', description: 'Draw over worm labels.' },
-    { name: 'visibility', kind: 'handle', type: 'worm', description: 'Only draw for this worm.' },
+    { name: 'visibility', kind: 'handle', type: 'worm | actor | object', description: 'Only draw where this worm, actor or world object is visible.' },
   ],
 };
 
@@ -1320,7 +1322,46 @@ const DRAW_RIBBON: TableDoc = {
     { name: 'frame', kind: 'int', description: 'Sprite frame.' },
     { name: 'blend', kind: 'enum', values: [['alpha', 'alpha'], ['add', 'add']], description: 'Blend mode.' },
     { name: 'depth', kind: 'int', description: 'Draw depth.' },
-    { name: 'visibility', kind: 'handle', type: 'worm', description: 'Only draw for this worm.' },
+    { name: 'visibility', kind: 'handle', type: 'worm | actor | object', description: 'Only draw where this worm, actor or world object is visible.' },
+  ],
+};
+
+const DRAW_FX: TableDoc = {
+  tableDoc: true,
+  id: 'wa.draw.fx',
+  title: 'Scoped post-process effect',
+  summary: 'Applies a GPU colour, pixelate or glitch effect inside a world-space quad.',
+  usedBy: ['wa.draw.fx'],
+  source: 'crates/lua-host/src/api.rs (draw_fx_fn)',
+  note: 'Inside `wa.on.draw` only. Presentation only; never reaches the simulation. Effects are composed in draw order, including when quads overlap.',
+  example: `wa.on.draw(function()
+  wa.draw.fx({
+    x = 400, y = 300, width = 160, height = 120,
+    kind = "pixelate", size = 8,
+    affects = { "terrain", "objects" },
+  })
+end)`,
+  fields: [
+    { name: 'points', kind: 'table', type: '{ {x,y}, {x,y}, {x,y}, {x,y} }', description: 'Four quad corners in world pixels, clockwise from the top-left; alternative to `x`/`y`/`width`/`height`.' },
+    { name: 'x', kind: 'number', type: 'px', description: 'Quad centre X when `points` is omitted.' },
+    { name: 'y', kind: 'number', type: 'px', description: 'Quad centre Y when `points` is omitted.' },
+    { name: 'width', kind: 'number', type: 'px', description: 'Quad width when `points` is omitted; must be positive.' },
+    { name: 'height', kind: 'number', type: 'px', description: 'Quad height when `points` is omitted; must be positive.' },
+    { name: 'angle', kind: 'number', type: 'radians', description: 'Rotation of an `x`/`y`/`width`/`height` quad about its centre. Default 0.' },
+    { name: 'kind', kind: 'enum', type: '"override" | "tint" | "invert" | "grayscale" | "pixelate" | "glitch"', values: [['override', 'override'], ['tint', 'tint'], ['invert', 'invert'], ['grayscale', 'grayscale'], ['pixelate', 'pixelate'], ['glitch', 'glitch']], description: 'Effect kind; one of `kind` or `mode` is required.' },
+    { name: 'mode', kind: 'enum', type: 'alias for kind', values: [['override', 'override'], ['tint', 'tint'], ['invert', 'invert'], ['grayscale', 'grayscale'], ['pixelate', 'pixelate'], ['glitch', 'glitch']], description: 'Alternative spelling for `kind`.' },
+    { name: 'mask', kind: 'sprite', description: 'Optional sprite used as an alpha mask for the effect.' },
+    { name: 'frame', kind: 'int', description: 'Frame of the `mask` sprite. Default 0.' },
+    { name: 'uv', kind: 'table', type: '{ u0, v0, u1, v1 }', description: 'Sub-rectangle of the mask frame (each 0..1). Defaults to the full frame.' },
+    { name: 'strength', kind: 'number', type: '0..1', description: 'Effect blend strength. Default 1.' },
+    { name: 'color', kind: 'int', type: '0xRRGGBB', description: 'Colour for `override` or `tint`. Default 0x000000 for override, 0xFFFFFF otherwise.' },
+    { name: 'size', kind: 'number', type: '1..128 px', description: 'Pixelate cell size. Default 6.' },
+    { name: 'bands', kind: 'number', type: '2..256', description: 'Glitch horizontal bands. Default 24.' },
+    { name: 'shift', kind: 'number', type: '0..128 px', description: 'Glitch horizontal shift. Default 12.' },
+    { name: 'chroma', kind: 'number', type: '0..64 px', description: 'Glitch RGB channel split. Default 4.' },
+    { name: 'seed', kind: 'number', description: 'Glitch seed; finite. Default 0.' },
+    { name: 'depth', kind: 'int', description: 'Draw depth, default 0x10000. Also chooses the default `affects` when that is omitted.' },
+    { name: 'affects', kind: 'any', type: 'string | list | map', description: 'Layers the effect applies to: `background`/`bg`, `terrain`/`land`, `objects`/`worms`, `actors`/`actor`, `water`, or `all` (background + terrain + objects + water; actors is separate). List form `{ "terrain", "objects" }`, or bool map `{ terrain = true, water = false }`; forms cannot mix. Omitted: depth >= 0x180000 -> background; >= 0x100000 -> background + terrain; >= 0x10000 -> background + terrain + objects; else all.' },
   ],
 };
 
@@ -1421,6 +1462,22 @@ const FIRE_REPEL: TableDoc = {
     { name: 'y', kind: 'number', type: 'px', required: true, description: 'Circle centre Y.' },
     { name: 'radius', kind: 'number', type: '1..8192 px', required: true, description: 'Repel radius.' },
     { name: 'power', kind: 'number', type: '0..1000', required: true, description: 'Repel strength.' },
+  ],
+};
+
+const FIRE_EXTINGUISH: TableDoc = {
+  tableDoc: true,
+  id: 'wa.fire.extinguish',
+  title: 'Fire extinguish',
+  summary: 'Puts out live WA flames within a circle; alternatively pass a predicate function.',
+  usedBy: ['wa.fire.extinguish'],
+  source: 'crates/lua-host/src/api.rs (fire.extinguish)',
+  note: 'Simulation callbacks only. `wa.fire.extinguish{ x, y, radius }` returns how many live flames it put out; `wa.fire.extinguish(function(x, y) return bool end)` receives each live flame\'s position in px and extinguishes it on any result other than `false` or `nil`. Both instant and melting fires (including Petrol Bomb fires) are affected.',
+  example: 'local out = wa.fire.extinguish({ x = target.x, y = target.y, radius = 64 })',
+  fields: [
+    { name: 'x', kind: 'number', type: 'px', required: true, description: 'Circle centre X.' },
+    { name: 'y', kind: 'number', type: 'px', required: true, description: 'Circle centre Y.' },
+    { name: 'radius', kind: 'number', type: 'px', required: true, description: 'Radius above 0 and at most 8192 px.' },
   ],
 };
 
@@ -1528,7 +1585,7 @@ const DRAW_TRAIL: TableDoc = {
     { name: 'floor', kind: 'number', description: 'Minimum point width. Default 0.1.' },
     { name: 'blend', kind: 'enum', values: [['alpha', 'alpha'], ['add', 'add']], description: 'Blend mode.' },
     { name: 'depth', kind: 'int', description: 'Draw depth.' },
-    { name: 'visibility', kind: 'handle', type: 'worm', description: 'Only draw for this worm.' },
+    { name: 'visibility', kind: 'handle', type: 'worm | actor | object', description: 'Only draw where this worm, actor or world object is visible.' },
   ],
 };
 
@@ -1636,6 +1693,20 @@ const WORLD_EXPLODE: TableDoc = {
   ],
 };
 
+const WORLD_RAISE_WATER: TableDoc = {
+  tableDoc: true,
+  id: 'wa.world.raise_water',
+  title: 'Raise water options',
+  summary: 'Optional second argument of `wa.world.raise_water(px, opts)`: whether the next turn waits for the rise.',
+  usedBy: ['wa.world.raise_water'],
+  source: 'crates/lua-host/src/world.rs (raise_water)',
+  note: 'Simulation callbacks only. Raises the sea permanently by `px` whole pixels (0..4096) and returns the pixels it actually rose; flooded rows are cleared from land, indestructible land included, as in Sudden Death. With the default `holds_turn = true` the next turn waits until 12 frames after the last rise; `{ holds_turn = false }` does not make it wait. Unknown options and non-boolean `holds_turn` error.',
+  example: 'local rose = wa.world.raise_water(16, { holds_turn = false })',
+  fields: [
+    { name: 'holds_turn', kind: 'bool', description: 'Whether the next turn waits until 12 frames after the last rise. Default true.' },
+  ],
+};
+
 const WORLD_COLLIDES: TableDoc = {
   tableDoc: true,
   id: 'wa.world.collides',
@@ -1720,6 +1791,7 @@ export const TABLE_DOCS: TableDoc[] = [
   WORLD_SWEEP,
   WORLD_BLAST,
   WORLD_EXPLODE,
+  WORLD_RAISE_WATER,
   WORLD_COLLIDES,
   MAGNETISM_FIELD,
   CRATE_SPAWN,
@@ -1746,11 +1818,13 @@ export const TABLE_DOCS: TableDoc[] = [
   SOUND_AMBIENT,
   DRAW_QUAD,
   DRAW_RIBBON,
+  DRAW_FX,
   HUD_SPRITE,
   HUD_RECT,
   HUD_TEXT,
   FIRE_SPAWN,
   FIRE_REPEL,
+  FIRE_EXTINGUISH,
   INVENTORY_CREATE,
   WORM_SPAWN,
   ARROW_SPAWN,

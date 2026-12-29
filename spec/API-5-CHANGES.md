@@ -480,16 +480,80 @@ test for them before calling on an older DLL.
   a body it never uses. A `raw` write is checked for its offset, fire type,
   collision shape and cluster sprite count; other wrong values can crash.
 
+## Added by the post-1.0 `next-waters` DLLs
+
+These are on the engine's `next-waters` branch after 1.0.0, on top of the
+`next-dll` surface above. They are additive, and older DLLs do not have them:
+test for them before calling.
+
+- `wa.draw.fx{ ... }` applies a scoped GPU post-process inside a world-space
+  quad, inside `wa.on.draw` only. It takes `points` or `x`/`y`/`width`/`height`
+  (with optional `angle`), one of `kind`/`mode` (`"override"`, `"tint"`,
+  `"invert"`, `"grayscale"`, `"pixelate"`, `"glitch"`), an optional `mask`
+  sprite (`frame`, `uv`), and a `strength`, `color`, `size`, `bands`, `shift`,
+  `chroma`, `seed`, `depth` and `affects` selection. `affects` is a string, a
+  list or a boolean map naming `background`/`bg`, `terrain`/`land`,
+  `objects`/`worms`, `actors`/`actor`, `water` or `all` (background + terrain
+  + objects + water; actors is separate), and defaults from `depth`.
+  Presentation only, with no spatial warp.
+- `a.tint` on `LuaActor` is the whole-actor tint, in `worm.tint`'s form:
+  `0xRRGGBB` or a table `{ color, blend = "multiply" | "smooth_add", light,
+  glow, glow_color }`, or `nil`; drawing only, writable in any callback.
+  `a:tint(...)` as a method is still gone; use `a:gfx{ tint = ... }`.
+- `object.tint` works on oil drums, mines, arrows, missiles and crates in the
+  same form as `worm.tint`; it is `nil` on other kinds, and setting it on
+  another kind errors. `object.visible` now also works on crates.
+- Draw `visibility` accepts a worm, actor or world object (not only a worm):
+  `wa.draw.quad`, `wa.draw.brush` (`box`/`boxes`/`quads`), `wa.draw.ribbon`,
+  `wa.draw.trail` and `wa.actors.spawn`.
+- `wa.draw.quad` and `wa.draw.brush` take `tint = true`: it inherits the
+  visibility entity's full tint (colour, blend, light and glow), defaulting to
+  `glow`; both `glow` and `tint` require a visibility entity. `glow` now draws
+  the visibility entity's glow. `brush:keep` refuses a brush with `glow` or
+  `tint` (no visibility entity to follow).
+- `wa.fire.extinguish{ x, y, radius }` or `wa.fire.extinguish(fn)` puts out
+  live WA flames (instant and melting, Petrol Bomb included) and returns how
+  many were extinguished. The circle form takes `radius` > 0 and <= 8192 px;
+  the predicate form receives each flame's `(x, y)` in px and extinguishes on
+  any result other than `false` or `nil`. Simulation callbacks only.
+- `wa.world.raise_water(px, { holds_turn = false })` permanently raises the sea
+  by whole pixels (`0..4096`) and returns the pixels actually raised (fewer
+  near the top of the map). Flooded rows are washed out of land, indestructible
+  land included, as in Sudden Death; worms, objects, fog and drawing follow at
+  once. With the default `holds_turn = true` the next turn waits until 12
+  frames after the last rise. Simulation callbacks only.
+- `wa.world.water_theme()` returns the live water colours read from the loaded
+  `Water.dir` as `{ wave_top, wave_mid, wave_bot, body, deep, fill, source }`,
+  or `nil` while unavailable. Colours are `0xRRGGBB`; `body` and `deep` are
+  always present, `wave_*` and `fill` are optional, and `source` is `"both"`,
+  `"sprite"` or `"fill"`. Inside `wa.on.draw` or `wa.on.hud` only; refused in
+  simulation (it is read from local assets and peers may differ).
+- `wa.on.explosion(fn)` runs in the simulation before WA applies an explosion
+  from its weapons, mines, drums, `a:explode` or `wa.world.explode`:
+  `ev = { x, y, damage, push_pct, team }`. Handlers share the event in
+  registration order and may write `ev.damage` and `ev.push_pct` (0..10000,
+  fractions floored; invalid writes are logged and ignored); `ev.damage = 0`
+  cancels. Blasts from `wa.world.blast`, Fire Punch and other hits do not
+  arrive, and an explosion made by a handler is not heard again.
+- `wa.on.land_change(fn)` runs in the simulation after WA's land writers
+  finish (craters, girders, drills, blowtorches, `wa.land.stamp`) and after
+  each sea rise (`wa.world.raise_water`, Sudden Death), flushed at
+  `MSG_FRAME_FINISH` just before `wa.on.frame`. `ev = { x0, y0, x1, y1, kind,
+  x, y, radius }` uses integer world pixels (`x1`/`y1` exclusive), `kind` is
+  `"crater"`, `"mask"` or `"water"`, and `radius` is 0 except for craters.
+
 ## Generated contract in 1.0
 
 The editor and both Rust checkers pin these values. The counts also include the
-verbs and handle classes added by the post-1.0 `next-dll` builds (the map
-namespace, missile contacts, kept draws, the HUD band and KeySync's `wa.keys`),
-so they can be higher than the 1.0 release's own tables:
+verbs and handle classes added by the post-1.0 `next-dll` and `next-waters`
+builds (the map namespace, missile contacts, kept draws, the HUD band,
+KeySync's `wa.keys`, scoped draw fx, fire extinction, sea raising and water
+theme, and the explosion and land-change events), so they can be higher than
+the 1.0 release's own tables:
 
 | Name | Count |
 |---|---:|
-| `WA_FUNCTIONS` | 156 |
+| `WA_FUNCTIONS` | 162 |
 | `HANDLE_CLASSES` | 17 |
 | `RECEIVERS` | 17 |
 | `LOOP_ELEMENT` | 8 |

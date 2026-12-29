@@ -178,9 +178,9 @@ export const FUNCTION_SECTIONS: FunctionSectionDef[] = [
  */
 export const FUNCTION_ORDER: string[] = [
   'wa.on.turn_start', 'wa.on.turn_retreat', 'wa.on.turn_end', 'wa.on.turn_cleanup',
-  'wa.on.frame', 'wa.on.worm_message', 'wa.on.hurt', 'wa.on.death', 'wa.on.body_move',
+  'wa.on.frame', 'wa.on.worm_message', 'wa.on.hurt', 'wa.on.explosion', 'wa.on.death', 'wa.on.body_move',
   'wa.on.skim', 'wa.on.contact', 'wa.on.missile_frame', 'wa.on.missile_contact',
-  'wa.on.weapon_grant', 'wa.on.oil_explode', 'wa.on.arrow_land', 'wa.on.draw', 'wa.on.hud',
+  'wa.on.land_change', 'wa.on.weapon_grant', 'wa.on.oil_explode', 'wa.on.arrow_land', 'wa.on.draw', 'wa.on.hud',
 
   'wa.world.blast', 'wa.world.cavern', 'wa.world.collides', 'wa.world.electrical_nearby',
   'wa.world.electrical_trace', 'wa.world.explode', 'wa.world.frame', 'wa.world.gravity',
@@ -188,6 +188,7 @@ export const FUNCTION_ORDER: string[] = [
   'wa.world.placing', 'wa.world.pointer', 'wa.world.retreat', 'wa.world.set_retreat',
   'wa.world.size', 'wa.world.sky', 'wa.world.speed', 'wa.world.set_speed', 'wa.world.trace',
   'wa.world.turn_clock', 'wa.world.set_turn_clock', 'wa.world.view', 'wa.world.water',
+  'wa.world.water_theme', 'wa.world.raise_water',
   'wa.world.wind', 'wa.world.set_wind', 'wa.world.worm_selecting',
   'wa.magnetism.field', 'wa.magnetism.sample',
 
@@ -197,7 +198,7 @@ export const FUNCTION_ORDER: string[] = [
   'wa.weapons.click', 'wa.weapons.data', 'wa.weapons.fire', 'wa.weapons.fire_bullet',
   'wa.weapons.hold_sheet', 'wa.weapons.launch', 'wa.weapons.notify_grant', 'wa.weapons.panel_icon',
   'wa.weapons.replace', 'wa.weapons.retarget', 'wa.weapons.set_selectable', 'wa.weapons.visual',
-  'wa.missiles.all', 'wa.fire.repel', 'wa.fire.spawn',
+  'wa.missiles.all', 'wa.fire.extinguish', 'wa.fire.repel', 'wa.fire.spawn',
 
   'wa.actors.all', 'wa.actors.spawn', 'wa.cursor.spawn',
   'wa.worms.all', 'wa.worms.nearest', 'wa.worms.spawn',
@@ -206,7 +207,7 @@ export const FUNCTION_ORDER: string[] = [
   'wa.crates.set_odds', 'wa.crates.shares', 'wa.crates.set_shares', 'wa.crates.set_drop',
   'wa.graves.all', 'wa.mines.all', 'wa.mines.spawn', 'wa.oil.all', 'wa.oil.spawn',
 
-  'wa.draw.brush', 'wa.draw.quad', 'wa.draw.ribbon', 'wa.draw.trail', 'wa.draw.tiles',
+  'wa.draw.brush', 'wa.draw.quad', 'wa.draw.ribbon', 'wa.draw.fx', 'wa.draw.trail', 'wa.draw.tiles',
   'wa.draw.flakes', 'wa.draw.puffs', 'wa.draw.fraction',
   'wa.camera.follow', 'wa.camera.look',
   'wa.fog.defaults', 'wa.fog.enabled', 'wa.fog.enable', 'wa.fog.get', 'wa.fog.set',
@@ -299,6 +300,11 @@ export const EXPLICIT_RUN_CONTEXTS: Record<string, ResolvedRunContext> = {
   'wa.world.size': { contexts: ['any'] },
   'wa.world.cavern': { contexts: ['any'] },
   'wa.world.water': { contexts: ['any'] },
+  'wa.world.water_theme': {
+    contexts: ['draw', 'hud'],
+    note: 'Inside wa.on.draw or wa.on.hud only, never simulation: reads this machine\'s loaded water assets.',
+  },
+  'wa.world.raise_water': { contexts: ['simulation'], note: 'Simulation callbacks only.' },
   'wa.world.networked': { contexts: ['any'] },
   'wa.world.set_retreat': { contexts: ['simulation'], note: 'Simulation callbacks only.' },
   'wa.world.set_gravity': { contexts: ['simulation'], note: 'Simulation callbacks only.' },
@@ -345,6 +351,7 @@ export const EXPLICIT_RUN_CONTEXTS: Record<string, ResolvedRunContext> = {
   },
   'wa.camera.follow': { contexts: ['local'], note: 'Client-local camera state; safe in any callback.' },
   'wa.camera.look': { contexts: ['simulation'], note: 'Simulation callbacks only.' },
+  'wa.fire.extinguish': { contexts: ['simulation'], note: 'Simulation callbacks only.' },
   'wa.view.disable_zoom': { contexts: ['local'], note: 'Client-local camera state; safe in any callback.' },
   'wa.view.ripple': { contexts: ['local'], note: 'Client-local visual; safe in any callback.' },
   'wa.fog.visible': { contexts: ['draw', 'hud'], note: 'wa.on.draw or wa.on.hud only.' },

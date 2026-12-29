@@ -359,7 +359,6 @@ describe('class member updates (0.9.1)', () => {
     ).toBe(false); // now a variable, not a:gravity()
     expect(names).not.toContain('angle');
     expect(names).not.toContain('scale');
-    expect(names).not.toContain('tint');
     expect(names).not.toContain('blend');
     expect(names).toContain('remove');
     expect(names).toContain('collision_ignore');
@@ -370,6 +369,9 @@ describe('class member updates (0.9.1)', () => {
     expect(variables.has('gravity')).toBe(true);
     expect(variables.has('visible')).toBe(true);
     expect(variables.has('camera')).toBe(true);
+    // Post-1.0: a:tint(...) is still gone (use a:gfx), but a.tint is now the
+    // whole-actor tint field, like worm.tint.
+    expect(variables.has('tint')).toBe(true);
   });
 
   it('WormEntity gained hit and teleport_pose; air_fire, drop and hurt are gone', () => {

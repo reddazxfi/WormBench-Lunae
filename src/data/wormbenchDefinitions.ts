@@ -860,6 +860,23 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     example: 'local water_y = wa.world.water()',
   },
   {
+    name: 'wa.world.raise_water',
+    parameters: [
+      { name: 'px', type: 'int', description: 'Whole pixels to raise the sea by (0..4096)' },
+      { name: 'opts', type: 'table', optional: true, description: '{ holds_turn = false } (default true: the next turn waits until 12 frames after the last rise)' },
+    ],
+    returnType: 'int',
+    description: 'Raises the sea by `px` permanently and returns the pixels it actually rose (fewer near the top of the map: y = 1, or 2 in a cavern). Each flooded row is washed out of the land, indestructible land included, as in Sudden Death; the sea cannot be lowered. Worms, objects, fog and drawing follow the new level at once. With the default `holds_turn = true` the next turn waits until 12 frames after the last rise; `{ holds_turn = false }` does not make it wait. Simulation callbacks only.',
+    example: 'local rose = wa.world.raise_water(16, { holds_turn = false })',
+  },
+  {
+    name: 'wa.world.water_theme',
+    parameters: [],
+    returnType: 'table | nil',
+    description: 'Returns the live water colours read from WA\'s loaded `Water.dir`, or nil when unavailable: `{ wave_top, wave_mid, wave_bot, body, deep, fill, source }`. Colours are `0xRRGGBB`; `wave_top`/`wave_mid`/`wave_bot`/`fill` are absent when that source is missing, and `source` is `"both"`, `"sprite"` or `"fill"`. Presentation only and read from this machine\'s local assets, so peers may differ. Inside `wa.on.draw` or `wa.on.hud` only; a simulation callback is refused.',
+    example: 'wa.on.draw(function()\n  local theme = wa.world.water_theme()\n  if theme then local body = theme.body end\nend)',
+  },
+  {
     name: 'wa.world.networked',
     parameters: [],
     returnType: 'bool',
@@ -1251,20 +1268,29 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
   {
     name: 'wa.draw.quad',
     parameters: [
-      { name: 'spec', type: 'table', description: '{ points = { {x, y}, {x, y}, {x, y}, {x, y} }, color = 0xAARRGGBB | colors = { c1, c2, c3, c4 }, sprite = "name", frame = int, blend = "alpha"|"add", depth = int, uv = { u0, v0, u1, v1 }, occluded_by = { "terrain", "water" }, glow = bool, over_labels = bool, visibility = worm }' }
+      { name: 'spec', type: 'table', description: '{ points = { {x, y}, {x, y}, {x, y}, {x, y} }, color = 0xAARRGGBB | colors = { c1, c2, c3, c4 }, sprite = "name", frame = int, blend = "alpha"|"add", depth = int, uv = { u0, v0, u1, v1 }, occluded_by = { "terrain", "water" }, glow = bool, tint = bool, over_labels = bool, visibility = worm | actor | object }' }
     ],
     returnType: 'void',
-    description: 'Draws a world-space GPU quad inside `wa.on.draw`. `occluded_by` names what hides it besides its depth: `"terrain"` solid land, `"water"` WA\'s front water. `glow = true` draws the tint glow of the `visibility` worm behind it. `over_labels = true` (front draws only) puts it over the worms\' name, team and health labels too, still under fog, darkness and the other HUD layers. `sprite` may name a stock sprite once a component lists it in `wa.assets.load{ wa_sprites }`; an unlisted stock name is an error.',
+    description: 'Draws a world-space GPU quad inside `wa.on.draw`. `occluded_by` names what hides it besides its depth: `"terrain"` solid land, `"water"` WA\'s front water. `visibility` may be a worm, actor or world object, and draws only where that entity is visible. `glow = true` draws the visibility entity\'s tint glow behind it; `tint = true` inherits its full tint (colour, blend, light and glow) and defaults to `glow`. Either needs a visibility entity, and the match builds the glow only for the sheets a weapon lists in `params.worm_art`. `over_labels = true` (front draws only) puts it over the worms\' name, team and health labels too, still under fog, darkness and the other HUD layers. `sprite` may name a stock sprite once a component lists it in `wa.assets.load{ wa_sprites }`; an unlisted stock name is an error.',
     example: 'wa.draw.quad({ points = { {x1, y1}, {x2, y2}, {x3, y3}, {x4, y4} }, sprite = "laser", blend = "add" })',
   },
   {
     name: 'wa.draw.ribbon',
     parameters: [
-      { name: 'spec', type: 'table', description: '{ points = { { x, y, width, color, u }, ... }, sprite = "name", frame = int, blend = "alpha"|"add", depth = int, visibility = worm }' }
+      { name: 'spec', type: 'table', description: '{ points = { { x, y, width, color, u }, ... }, sprite = "name", frame = int, blend = "alpha"|"add", depth = int, visibility = worm | actor | object }' }
     ],
     returnType: 'void',
-    description: 'Draws a continuous textured GPU ribbon with miter joints inside `wa.on.draw`.',
+    description: 'Draws a continuous textured GPU ribbon with miter joints inside `wa.on.draw`. `visibility` follows a worm, actor or world object\'s visibility.',
     example: 'wa.draw.ribbon({ points = beam_points, sprite = "beam.png", blend = "add" })',
+  },
+  {
+    name: 'wa.draw.fx',
+    parameters: [
+      { name: 'spec', type: 'table', description: '{ kind | mode = "override"|"tint"|"invert"|"grayscale"|"pixelate"|"glitch", points | x, y, width, height, angle, mask, frame, uv = { u0, v0, u1, v1 }, strength = 0..1, color = 0xRRGGBB, size = 1..128, bands = 2..256, shift = 0..128, chroma = 0..64, seed, depth = 0x10000, affects = string | table }' }
+    ],
+    returnType: 'void',
+    description: 'Draws a scoped GPU post-process effect over a world-space quad inside `wa.on.draw` only. `kind` (or `mode`) is `"override"` (fill with `color`), `"tint"` (multiply by `color`), `"invert"`, `"grayscale"`, `"pixelate"` (`size` px cells), or `"glitch"` (`bands`, `shift` px, `chroma` px, `seed`). The quad is `points` or a `width` x `height` rect centred on `x, y`, turned `angle` radians. `mask` is an optional sprite used as an alpha mask; `uv` cuts its frame. `strength` (0..1) blends the effect. `affects` picks layers: a string or list/map of `background`, `terrain`, `objects`, `actors`, `water`, or `all` (background, terrain, objects and water; `actors` is separate). Left out, `depth` picks `background` at `>= 0x180000`, `background + terrain` at `>= 0x100000`, `background + terrain + objects` at `>= 0x10000` (the default), else all. Effects are presentation only and never reach the simulation.',
+    example: 'wa.on.draw(function()\n  wa.draw.fx({ x = 400, y = 300, width = 160, height = 120, kind = "pixelate", size = 8, affects = { "terrain", "objects" } })\nend)',
   },
   {
     name: 'wa.draw.random',
@@ -1424,6 +1450,15 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     example: 'local moved = wa.fire.repel({ x = x, y = y, radius = 80, power = 40 })',
   },
   {
+    name: 'wa.fire.extinguish',
+    parameters: [
+      { name: 'area_or_fn', type: 'table | function', description: '{ x, y, radius } (px; radius > 0 and <= 8192) or function(x, y) -> bool; returns the number of live flames put out' },
+    ],
+    returnType: 'int',
+    description: 'Puts out existing live WA flames (instant or melting, including Petrol Bomb fires) by zeroing their burn timer so WA frees them. The table form extinguishes flames within `radius` of `(x, y)`; the predicate form receives each live flame\'s position in px and extinguishes it when the function returns anything other than `false` or `nil`. Returns the number of flames put out. Simulation callbacks only.',
+    example: 'local out = wa.fire.extinguish({ x = target.x, y = target.y, radius = 64 })',
+  },
+  {
     name: 'wa.perf.enable',
     parameters: [
       { name: 'opts', type: 'table', optional: true, description: '{ profile = bool, packs = bool, spikes = bool, natives = bool, every = 1..60 } (every is seconds between reports)' }
@@ -1454,6 +1489,15 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     returnType: 'void',
     description: 'Runs once per simulation frame after all bodies and actors update. Takes no arguments; use `wa.world.frame()` for the frame count. Has no implicit owner, so spawns must set `owner` (`"none"` for neutral).',
     example: 'wa.on.frame(function()\n  wa.log("frame " .. wa.world.frame())\nend)',
+  },
+  {
+    name: 'wa.on.land_change',
+    parameters: [
+      { name: 'callback', type: 'function', description: 'function(ev) - ev = { x0, y0, x1, y1, kind, x, y, radius } in integer world px; kind is "crater", "mask" or "water"' },
+    ],
+    returnType: 'void',
+    description: 'Runs in the simulation after WA\'s landscape writers finish a crater or mask edit, and after each sea rise (`wa.world.raise_water` or Sudden Death), flushed at `MSG_FRAME_FINISH` just before `wa.on.frame`. `x0..x1`, `y0..y1` are the affected rect (`x1`/`y1` exclusive); `x, y` and `radius` describe craters (radius 0 for masks); `kind` is `"crater"`, `"mask"` or `"water"` for full-width flooded rows. With no handler registered the hooks record nothing.',
+    example: 'wa.on.land_change(function(ev)\n  if ev.kind == "crater" then\n    wa.log("crater at " .. ev.x .. ", " .. ev.y)\n  end\nend)',
   },
   {
     name: 'wa.on.turn_retreat',
@@ -1512,6 +1556,15 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
     returnType: 'void',
     description: 'Fires on every damage message reaching a worm (`hit.kind` is `"blast"`, a hit kind, `"nonlethal"`, or `"poison"`). Runs in `"pre"` (can edit `amount`/`damage` or return `"eat"`) and `"post"` (with `hit.lost`). For blasts, editing `amount` changes power for this worm; setting `damage` in `"pre"` overrides health loss while keeping stock knockback. `hit.expected` is WA\'s predicted damage.',
     example: 'wa.on.hurt(function(hit)\n  if hit.phase == "pre" and hit.kind == "blast" then return "eat" end\nend)',
+  },
+  {
+    name: 'wa.on.explosion',
+    parameters: [
+      { name: 'callback', type: 'function', description: 'function(ev) - ev = { x, y, damage, push_pct, team } (centre in px, power, push percentage, owning team or 0); handlers may write ev.damage and ev.push_pct (0..10000)' },
+    ],
+    returnType: 'void',
+    description: 'Runs in the simulation before WA applies an explosion from its own weapons, mines or drums, `a:explode`, or `wa.world.explode`. `x`/`y` are pixels, `damage` is the blast power, `push_pct` the push percentage (100 is WA\'s usual), and `team` is the owning team (0 for none). Handlers share one event in registration order and may write `ev.damage` and `ev.push_pct` (numbers 0..10000; fractions round down; an invalid write is logged and ignored). `ev.damage = 0` cancels the explosion. `wa.world.blast` and Fire Punch do not come through this event, and an explosion made by a handler is not heard again.',
+    example: 'wa.on.explosion(function(ev)\n  if ev.team ~= 0 then ev.damage = ev.damage * 0.5 end\nend)',
   },
   {
     name: 'wa.on.turn_start',
@@ -2000,16 +2053,16 @@ export const BUILTIN_FUNCTIONS: FunctionDef[] = [
   {
     name: 'wa.draw.brush',
     parameters: [
-      { name: 'spec', type: 'table', description: '{ sprite = "name", frame = 0, blend = "alpha"|"add", depth = int, color = 0xAARRGGBB | colors = { c1, c2, c3, c4 }, uv = { u0, v0, u1, v1 }, occluded_by = { "terrain", "water" }, glow = bool, over_labels = bool } (sprite required; pass visibility to brush:box)' },
+      { name: 'spec', type: 'table', description: '{ sprite = "name", frame = 0, blend = "alpha"|"add", depth = int, color = 0xAARRGGBB | colors = { c1, c2, c3, c4 }, uv = { u0, v0, u1, v1 }, occluded_by = { "terrain", "water" }, glow = bool, tint = bool, over_labels = bool } (sprite required; pass visibility = worm | actor | object to brush:box/boxes/quads)' },
     ],
     returnType: 'BrushHandle',
-    description: 'Pre-configures a sprite sheet for batched drawing (`b:box`, `b:boxes`, `b:quads`) without allocating per-frame tables. `sprite` is required; `blend` is `"alpha"` or `"add"`; `color` sets one tint or `colors` sets four corners; `uv` sets frame sub-rect (0..1); `occluded_by` names what hides it besides its depth; `glow = true` draws the tint glow of each draw\'s visibility worm (a brush with `glow` can\'t be kept); `over_labels = true` (front draws only) puts its draws over the worms\' labels too. `sprite` may name a stock sprite once a component lists it in `wa.assets.load{ wa_sprites }`.',
+    description: 'Pre-configures a sprite sheet for batched drawing (`b:box`, `b:boxes`, `b:quads`) without allocating per-frame tables. `sprite` is required; `blend` is `"alpha"` or `"add"`; `color` sets one tint or `colors` sets four corners; `uv` sets frame sub-rect (0..1); `occluded_by` names what hides it besides its depth; `glow = true` draws each draw\'s visibility entity glow behind it; `tint = true` inherits its full tint and defaults to `glow` (a brush with `glow` or `tint` can\'t be kept); `over_labels = true` (front draws only) puts its draws over the worms\' labels too. `sprite` may name a stock sprite once a component lists it in `wa.assets.load{ wa_sprites }`.',
     example: 'local b = wa.draw.brush({ sprite = "sprites/Glow.png", blend = "add" })\nwa.on.draw(function()\n  b:box(x, y, 8, 6, angle)\nend)',
   },
   {
     name: 'wa.draw.trail',
     parameters: [
-      { name: 'spec', type: 'table', description: '{ sprite, frame, width, glow, glow_width, color, max = 12, shed = 2, floor = 0.1, blend, depth, visibility = worm }' },
+      { name: 'spec', type: 'table', description: '{ sprite, frame, width, glow, glow_width, color, max = 12, shed = 2, floor = 0.1, blend, depth, visibility = worm | actor | object }' },
     ],
     returnType: 'TrailHandle',
     description: 'Creates a persistent ribbon drawn every frame and fed points from any callback. Point `i` of `n` (oldest first) scales width, U, and colour by `max(i / (n + 1), floor)`; `glow` adds a wider glow pass. After `finish()`, sheds the oldest point every `shed` game frames.',
@@ -2093,7 +2146,8 @@ export const BUILTIN_CLASSES: ClassDef[] = [
       { name: 'facing', kind: 'variable', returnType: 'int', description: 'Facing direction: -1 (left) or 1 (right) (writable)' },
       { name: 'gravity', kind: 'variable', returnType: 'number', description: 'Gravity scale factor (1 = normal, 0 = none). Nonzero values let WA move the actor. Writes require simulation callbacks.', example: 'a.gravity = 0.5' },
       { name: 'holds_turn', kind: 'variable', returnType: 'bool', description: 'Post-1.0: while true, WA waits for the actor as it waits for a moving mine (no damage shown, no next turn) until the actor is gone or it is set false. Reads any callback; writes require simulation callbacks. An actor that never lets go stops the match.', example: 'a.holds_turn = true' },
-      { name: 'visible', kind: 'variable', returnType: 'bool', description: 'Whether this machine draws the actor. Visual only; physics and collisions still run.', example: 'a.visible = false' },
+      { name: 'visible', kind: 'variable', returnType: 'bool', description: 'Whether this machine draws the actor. Visual only; physics and collisions still run; safe in any callback.', example: 'a.visible = false' },
+      { name: 'tint', kind: 'variable', returnType: 'number | table | nil', description: 'Whole-actor tint, same form as `worm.tint`: `0xRRGGBB`, `{ color, blend = "multiply" | "smooth_add", light = 0..1, glow = 0..1, glow_color }`, or `nil` to clear. Drawing only; safe in any callback; requires Direct3D 9 shaders.', example: 'a.tint = 0xFF8000' },
       { name: 'camera', kind: 'variable', returnType: 'nil | bool | int', description: 'Per-frame camera request: `nil` or `false` disables it; `0..13` requests the camera at that priority (filtered by `wa.camera.follow` using owner side). Safe in any callback.' },
       // `a:dig` is GONE in 0.9.1: no `dig` method exists anywhere in lua-host
       // (grep: zero hits) and no file in the new mods tree calls it -- the
@@ -2228,7 +2282,8 @@ export const BUILTIN_CLASSES: ClassDef[] = [
       { name: 'proximity', kind: 'variable', returnType: 'bool | nil', description: 'For mines: whether nearby worms trigger the mine. Writable in simulation callbacks; nil for other objects.' },
       { name: 'damage', kind: 'property', returnType: 'int | nil', description: 'For oil drums: accumulated damage, or nil for other objects (read-only).' },
       { name: 'max_damage', kind: 'property', returnType: 'int | nil', description: 'For oil drums: damage threshold before exploding (50), or nil for other objects (read-only).' },
-      { name: 'visible', kind: 'variable', returnType: 'bool | nil', description: 'For oil drums, mines, and arrows: whether WA draws it (`false` lets a mod draw its own while physics still run). Nil for other objects; writable in any callback.' },
+      { name: 'visible', kind: 'variable', returnType: 'bool | nil', description: 'For oil drums, mines, arrows and crates: whether WA draws it (`false` lets a mod draw its own while physics still runs). Nil for other objects; writable in any callback.' },
+      { name: 'tint', kind: 'variable', returnType: 'number | table | nil', description: 'Whole-object tint/glow, same form as `worm.tint`: `0xRRGGBB`, `{ color, blend = "multiply" | "smooth_add", light = 0..1, glow = 0..1, glow_color }`, or `nil` to clear. Available on oil drums, mines, arrows, missiles and crates; nil on other objects, and setting it on another kind errors. Drawing only; safe in any callback; requires Direct3D 9 shaders.' },
       { name: 'frame', kind: 'property', returnType: 'int | nil', description: 'For arrows: sprite 46 frame stamped into terrain (0..31), or nil for other objects (read-only).' },
       { name: 'weapon', kind: 'property', returnType: 'string | nil', description: 'For arrows: firing weapon ID, or nil for `wa.arrows.spawn` and other objects (read-only).' },
       { name: 'gravity', kind: 'variable', returnType: 'number | nil', description: 'Gravity scale factor (`1` normal, `0` none) on mines, crates, oil drums, missiles, arrows, and graves; nil on other objects. Writes require simulation callbacks.' },

@@ -3,6 +3,7 @@ import { parseAndValidate } from '../parser';
 import {
   BUILTIN_CLASSES,
   BUILTIN_ENUMERATIONS,
+  BUILTIN_FUNCTIONS,
   BUILTIN_VARIABLES,
 } from '../../data/wormbenchDefinitions';
 import { fieldAt, findTableDoc } from '../../data/tableDocs';
@@ -129,6 +130,14 @@ describe('1.0 verb review: the new surface is real', () => {
     'local function f(worm)\n  return wa.fire.spawn({ owner = worm, x = 0, y = 0, decay_mode = "instant" })\nend',
     'wa.fog.set({ hide_enemy_pan = true })',
     'wa.weapons.replace({ copy_from = "stock.bazooka", worm_sprites_toggle = { key = "plus_key", off_key = "minus_key", worm_sprites = {} } })',
+    // Post-1.0 next-waters DLLs: water, explosions, land edits, fire put-out and scoped draw fx.
+    'wa.on.frame(function()\n  local rose = wa.world.raise_water(16, { holds_turn = false })\nend)',
+    'wa.on.hud(function()\n  local theme = wa.world.water_theme()\n  if theme then local body, source = theme.body, theme.source end\nend)',
+    'wa.on.frame(function()\n  local out = wa.fire.extinguish({ x = 100, y = 200, radius = 64 })\n  local more = wa.fire.extinguish(function(x, y) return y > 30 end)\nend)',
+    'wa.on.explosion(function(ev)\n  if ev.team ~= 0 then ev.damage = ev.damage * 0.5; ev.push_pct = 80 end\nend)',
+    'wa.on.land_change(function(ev)\n  local kind, x, y, radius = ev.kind, ev.x, ev.y, ev.radius\nend)',
+    'local function f(a, drum, crate)\n  a.tint = 0xFF8000\n  a.visible = false\n  drum.tint = { color = 0x05020A, glow = 0.75 }\n  crate.visible = false\n  crate.tint = 0xFFAA00\nend',
+    'local function f(worm, drum)\n  wa.on.draw(function()\n    wa.draw.quad({ points = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } }, visibility = drum, tint = true })\n    local b = wa.draw.brush({ sprite = "sprites/Glow.png", tint = true })\n    b:box(10, 20, 8, 6, 0, 0, 0xFFFFFFFF, worm)\n    wa.draw.fx({ x = 50, y = 40, width = 20, height = 10, kind = "glitch", affects = { "actors", "water" } })\n  end)\nend',
   ];
 
   it.each(silent)('%s is real 1.0 API and produces no finding', (src) => {
@@ -313,5 +322,55 @@ describe('post-1.0 engine surface in the editor tables', () => {
     expect(fieldAt(spec, ['missile', 'collision_shape'])?.description).toContain('1 to 41');
     expect(fieldAt(spec, ['strike', 'munition'])?.description).toContain('Worm Strike');
     expect(fieldAt(spec, ['clusters', 'bit', 'sprite_count'])?.description).toContain('at least 1');
+  });
+
+  it('documents the next-waters verbs, events and context rules', () => {
+    const names = BUILTIN_FUNCTIONS.map((f) => f.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'wa.draw.fx',
+        'wa.fire.extinguish',
+        'wa.on.explosion',
+        'wa.on.land_change',
+        'wa.world.raise_water',
+        'wa.world.water_theme',
+      ])
+    );
+    expect(resolveRunContextInfo('wa.world.water_theme').contexts).toEqual(['draw', 'hud']);
+    expect(resolveRunContextInfo('wa.world.raise_water').contexts).toEqual(['simulation']);
+    expect(resolveRunContextInfo('wa.fire.extinguish').contexts).toEqual(['simulation']);
+    expect(resolveRunContextInfo('wa.draw.fx').contexts).toEqual(['draw']);
+  });
+
+  it('documents draw fx options, tint inheritance and new object fields', () => {
+    const fx = findTableDoc('wa.draw.fx')!;
+    expect(fieldAt(fx, ['kind'])?.values?.map(([v]) => v)).toContain('glitch');
+    expect(fieldAt(fx, ['affects'])?.description).toContain('actors');
+    expect(fx.note).toContain('wa.on.draw');
+
+    const brush = findTableDoc('wa.draw.brush')!;
+    expect(fieldAt(brush, ['tint'])?.kind).toBe('bool');
+    expect(fieldAt(brush, ['visibility'])).toBeNull();
+    expect(brush.note).toContain('glow` or `tint');
+
+    const quad = findTableDoc('wa.draw.quad')!;
+    expect(fieldAt(quad, ['tint'])?.kind).toBe('bool');
+    expect(fieldAt(quad, ['visibility'])?.type).toContain('actor');
+
+    const spawn = findTableDoc('wa.actors.spawn')!;
+    expect(fieldAt(spawn, ['visibility'])?.type).toContain('actor');
+
+    const ext = findTableDoc('wa.fire.extinguish')!;
+    expect(fieldAt(ext, ['radius'])?.description).toContain('8192');
+
+    const raise = findTableDoc('wa.world.raise_water')!;
+    expect(fieldAt(raise, ['holds_turn'])?.kind).toBe('bool');
+    expect(raise.note).toContain('12 frames');
+
+    const actor = BUILTIN_CLASSES.find((c) => c.name === 'LuaActor')!;
+    expect(actor.members.find((m) => m.name === 'tint')?.kind).toBe('variable');
+    const object = BUILTIN_CLASSES.find((c) => c.name === 'WorldHandle')!;
+    expect(object.members.find((m) => m.name === 'tint')?.kind).toBe('variable');
+    expect(object.members.find((m) => m.name === 'visible')?.description).toContain('crates');
   });
 });

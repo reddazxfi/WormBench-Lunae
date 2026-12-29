@@ -1750,6 +1750,22 @@ end)`,
   end
 end, { weapons = { "px.javelin" } })`,
   },
+  "wa.on.explosion": {
+    source: "WormBench API example",
+    code: `wa.on.explosion(function(ev)
+  if ev.team ~= 0 then
+    ev.damage = math.floor(ev.damage * 0.5)
+  end
+end)`,
+  },
+  "wa.on.land_change": {
+    source: "WormBench API example",
+    code: `wa.on.land_change(function(ev)
+  if ev.kind == "water" then
+    wa.log("sea reached " .. ev.y0)
+  end
+end)`,
+  },
   "WorldHandle:disarm": {
     source: "WormBench API example",
     code: `local function defuse(mine)
