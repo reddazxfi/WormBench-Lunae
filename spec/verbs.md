@@ -2,7 +2,7 @@
 
 Every `wa` function, handle method, event and data field a pack can use, by area. It replaces the capabilities page.
 
-WormBench 1.0.0 · `api_version = 5` · updated 2026-12-29.
+WormBench 1.1.0 · `api_version = 5` · updated 2026-12-29.
 
 Lua speaks pixels: positions and sizes in pixels, speeds in pixels per frame, with fractions. The engine converts to WA's 16.16 once.
 
