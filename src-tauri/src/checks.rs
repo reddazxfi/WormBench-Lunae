@@ -333,6 +333,123 @@ fn check_method_call(&mut self, call: &FunctionCall) {
 }
 
 
+    /// `wa.worms.all({ near = { x = 1, y = 2, r = 3 } })` -- `near` is read as a
+    /// positional Lua list (`near[1]`, `near[2]`, `near[3]`). Named keys are
+    /// ignored, so the call raises "near = { x, y, r } wants x, a number" in the
+    /// simulation and aborts the callback. This catches the shape statically when
+    /// `near` is a table literal and all three positional entries are not visible.
+    fn check_list_near(&mut self, call: &FunctionCall) {
+        let Some(segs) = dotted_path(call) else {
+            return;
+        };
+        if segs.len() != 3 || segs[0] != "wa" || segs[2] != "all" {
+            return;
+        }
+        if !matches!(
+            segs[1].as_str(),
+            "worms" | "crates" | "mines" | "missiles" | "oil" | "graves" | "arrows" | "actors"
+        ) {
+            return;
+        }
+        let args = call.suffixes().find_map(|s| match s {
+            Suffix::Call(full_moon::ast::Call::AnonymousCall(args)) => Some(args.as_ref()),
+            _ => None,
+        });
+        let Some(args) = args else {
+            return;
+        };
+        let table = match args {
+            full_moon::ast::FunctionArgs::Parentheses { arguments, .. } => {
+                arguments.iter().next().and_then(|e| match e {
+                    Expression::TableConstructor(t) => Some(&**t),
+                    _ => None,
+                })
+            }
+            full_moon::ast::FunctionArgs::TableConstructor(t) => Some(&**t),
+            _ => None,
+        };
+        let Some(table) = table else {
+            return;
+        };
+
+        for field in table.fields() {
+            let full_moon::ast::Field::NameKey { key, value, .. } = field else {
+                continue;
+            };
+            if name_of(key) != "near" {
+                continue;
+            }
+            let Expression::TableConstructor(near) = &**value else {
+                continue;
+            };
+            let mut implicit = 0usize;
+            let mut explicit = [false; 3];
+            let mut dynamic = false;
+            let mut named_coords = false;
+            for near_field in near.fields() {
+                match near_field {
+                    full_moon::ast::Field::NoKey(_) => implicit += 1,
+                    full_moon::ast::Field::NameKey { key: nk, .. } => {
+                        let n = name_of(nk);
+                        if n == "x" || n == "y" || n == "r" {
+                            named_coords = true;
+                        }
+                    }
+                    full_moon::ast::Field::ExpressionKey { key: ek, .. } => {
+                        match &**ek {
+                            Expression::Number(tok) => {
+                                let raw = text(tok);
+                                let lit = raw.trim();
+                                if !lit.is_empty() && lit.chars().all(|c| c.is_ascii_digit()) {
+                                    if let Ok(i) = lit.parse::<usize>() {
+                                        if (1..=3).contains(&i) {
+                                            explicit[i - 1] = true;
+                                        }
+                                    } else {
+                                        dynamic = true;
+                                    }
+                                } else {
+                                    dynamic = true;
+                                }
+                            }
+                            _ => dynamic = true,
+                        }
+                    }
+                    _ => dynamic = true,
+                }
+            }
+            if dynamic {
+                continue;
+            }
+            let covered = (1..=3).all(|i| i <= implicit || explicit[i - 1]);
+            if covered {
+                continue;
+            }
+            let verb = format!("wa.{}.all", segs[1]);
+            let (message, detail) = if named_coords {
+                (
+                    format!("{verb}: near = {{ x, y, r }} must be a positional list; named keys are not read."),
+                    format!(
+                        "The engine reads near[1], near[2] and near[3]; named keys are ignored, \
+                         so `{verb}({{ near = {{ x = 1, y = 2, r = 3 }} }})` raises \"near = {{ x, y, r }} \
+                         wants x, a number\" in the simulation and aborts the callback. Write \
+                         `near = {{ x, y, r }}` with the values in order."
+                    ),
+                )
+            } else {
+                (
+                    format!("{verb}: near needs three positional values: near = {{ x, y, r }}."),
+                    format!(
+                        "The engine reads near[1], near[2] and near[3]; a near table literal without \
+                         all three positional values raises an error in the simulation and aborts \
+                         the callback."
+                    ),
+                )
+            };
+            self.add_with_detail(key, SEVERITY_ERROR, "near-positional", message, Some(detail));
+        }
+    }
+
     /// `wa.weapons.replace({ copy_fromm = "mine" })` -- a misspelled spec key.
     ///
     /// A table constructor carries a key the engine never reads, so the intended change
@@ -835,6 +952,9 @@ impl Visitor for Checker {
             return;
         };
         self.check_method_call(call);
+
+        // ---- list `near` option: `wa.worms.all({ near = { x, y, r } })` ---------
+        self.check_list_near(call);
 
         // ---- spec table keys: `wa.weapons.replace({ ... })` --------------------
         self.check_spec_table(call);
@@ -4249,6 +4369,72 @@ end
             rules("wa.weapons.replace({ copy_fromm = 'x' })"),
             vec!["spec-key-typo"]
         );
+    }
+
+    // ---- near-positional ----------------------------------------------------
+    //
+    // `wa.*.all({ near = { x, y, r } })` reads near as a positional Lua array.
+    // Named keys are ignored and raise in the simulation; pin the error at the
+    // `near` key so the finding points at the actual mistake.
+
+    #[test]
+    fn named_keys_in_list_near_are_an_error() {
+        let (rule, severity, line, column) =
+            only_finding("wa.worms.all({ near = { x = 1, y = 2, r = 3 } })");
+        assert_eq!(rule, "near-positional");
+        assert_eq!(severity, "error");
+        assert_eq!((line, column), (1, 16));
+    }
+
+    #[test]
+    fn every_list_verb_checks_near() {
+        for verb in [
+            "worms", "crates", "mines", "missiles", "oil", "graves", "arrows", "actors",
+        ] {
+            let src = format!("wa.{verb}.all({{ near = {{ x = 1, y = 2, r = 3 }} }})");
+            assert_eq!(rules(&src), vec!["near-positional"], "verb {verb}");
+        }
+    }
+
+    #[test]
+    fn near_brace_call_form_is_checked() {
+        assert_eq!(
+            rules("wa.worms.all{ near = { x = 1, y = 2, r = 3 } }"),
+            vec!["near-positional"]
+        );
+    }
+
+    #[test]
+    fn positional_near_is_silent() {
+        assert!(rules("wa.worms.all({ near = { 1, 2, 3 } })").is_empty());
+        assert!(rules("wa.actors.all({ near = { s.x, s.y, 64 } })").is_empty());
+        assert!(rules("wa.worms.all{ near = { [1] = 1, [2] = 2, [3] = 3 } }").is_empty());
+        // Positional entries win even if extra named keys ride along.
+        assert!(rules("wa.worms.all({ near = { 1, 2, 3, x = 9 } })").is_empty());
+    }
+
+    #[test]
+    fn incomplete_or_dynamic_near_is_conservative() {
+        // A missing positional is a guaranteed runtime error, named keys or not.
+        assert_eq!(
+            rules("wa.worms.all({ near = { 1, 2 } })"),
+            vec!["near-positional"]
+        );
+        // A dynamic key could fill positions at run time, so decline.
+        assert!(rules("wa.worms.all({ near = { [i] = 1 } })").is_empty());
+        // Holding near in a variable is not judged.
+        assert!(rules("local near = { x = 1 }\nwa.worms.all({ near = near })").is_empty());
+        // Not a list verb: the spec key check may report `near`, but this rule does not.
+        assert!(!rules("wa.weapons.replace({ near = { x = 1, y = 2, r = 3 } })")
+            .contains(&"near-positional".to_string()));
+    }
+
+    #[test]
+    fn named_near_error_messages_fit_one_row() {
+        let d = diagnostics("wa.worms.all({ near = { x = 1, y = 2, r = 3 } })");
+        let f = d.iter().find(|x| x.rule == "near-positional").unwrap();
+        assert!(f.message.len() <= 120, "got {} chars: {}", f.message.len(), f.message);
+        assert!(f.detail.as_ref().is_some_and(|s| s.len() > f.message.len()));
     }
 // ---- worm-msg-filter ----------------------------------------------------
     //

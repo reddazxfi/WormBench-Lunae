@@ -584,6 +584,213 @@ function scanSpecKeyTypos(meaningful: Token[]): SyntaxDiagnostic[] {
   return out;
 }
 
+const LIST_ALL_VERBS = new Set([
+  'worms',
+  'crates',
+  'mines',
+  'missiles',
+  'oil',
+  'graves',
+  'arrows',
+  'actors',
+]);
+
+/**
+ * Split the tokens of a table constructor into its top-level field slices.
+ * Nested tables, calls, indexes and function bodies keep their commas inside
+ * their field, matching full_moon's TableConstructor in the Rust checker.
+ */
+function splitTableFieldTokens(
+  toks: Token[],
+  open: number
+): { fields: Token[][]; close: number } | null {
+  if (toks[open]?.value !== '{') return null;
+  const fields: Token[][] = [];
+  let cur: Token[] = [];
+  let brace = 1;
+  let paren = 0;
+  let bracket = 0;
+  let block = 0;
+  let expectDo = false;
+
+  for (let j = open + 1; j < toks.length; j++) {
+    const t = toks[j];
+    if (t.type === 'keyword') {
+      if (t.value === 'function' || t.value === 'if' || t.value === 'repeat') block++;
+      else if (t.value === 'for' || t.value === 'while') {
+        block++;
+        expectDo = true;
+      } else if (t.value === 'do') {
+        if (expectDo) expectDo = false;
+        else block++;
+      } else if (t.value === 'end' || t.value === 'until') {
+        if (block > 0) block--;
+      }
+      cur.push(t);
+      continue;
+    }
+    if (t.value === '{') {
+      brace++;
+      cur.push(t);
+      continue;
+    }
+    if (t.value === '}') {
+      brace--;
+      if (brace === 0) {
+        if (cur.length > 0) fields.push(cur);
+        return { fields, close: j };
+      }
+      cur.push(t);
+      continue;
+    }
+    if (t.value === '(') {
+      paren++;
+      cur.push(t);
+      continue;
+    }
+    if (t.value === ')') {
+      if (paren > 0) paren--;
+      cur.push(t);
+      continue;
+    }
+    if (t.value === '[') {
+      bracket++;
+      cur.push(t);
+      continue;
+    }
+    if (t.value === ']') {
+      if (bracket > 0) bracket--;
+      cur.push(t);
+      continue;
+    }
+    if (
+      (t.value === ',' || t.value === ';') &&
+      brace === 1 &&
+      paren === 0 &&
+      bracket === 0 &&
+      block === 0
+    ) {
+      if (cur.length > 0) fields.push(cur);
+      cur = [];
+      continue;
+    }
+    cur.push(t);
+  }
+  return null;
+}
+
+/**
+ * `wa.worms.all({ near = { x = 1, y = 2, r = 3 } })` -- the engine reads `near`
+ * as the positional Lua list `near[1], near[2], near[3]`. Named keys are ignored
+ * and the call raises in the simulation, aborting the callback. Error, because
+ * the call cannot succeed as written; a table held in a variable or one with a
+ * dynamic key is left alone because its positions may be filled elsewhere.
+ */
+function scanListNearPositional(meaningful: Token[]): SyntaxDiagnostic[] {
+  const out: SyntaxDiagnostic[] = [];
+
+  for (let i = 0; i + 5 < meaningful.length; i++) {
+    const t = meaningful[i];
+    if (t.type !== 'identifier' || t.value !== 'wa') continue;
+    if (meaningful[i + 1]?.value !== '.') continue;
+    const kindTok = meaningful[i + 2];
+    if (kindTok?.type !== 'identifier' || !LIST_ALL_VERBS.has(kindTok.value)) continue;
+    if (meaningful[i + 3]?.value !== '.' || meaningful[i + 4]?.value !== 'all') continue;
+
+    let open: number;
+    if (meaningful[i + 5]?.value === '(') {
+      if (meaningful[i + 6]?.value !== '{') continue;
+      open = i + 6;
+    } else if (meaningful[i + 5]?.value === '{') {
+      open = i + 5;
+    } else {
+      continue;
+    }
+
+    const parsed = splitTableFieldTokens(meaningful, open);
+    if (!parsed) continue;
+    const verb = `wa.${kindTok.value}.all`;
+
+    for (const field of parsed.fields) {
+      if (field[0]?.type !== 'identifier' || field[0].value !== 'near') continue;
+      if (field[1]?.value !== '=' || field[2]?.value !== '{') continue;
+      const inner = splitTableFieldTokens(field, 2);
+      if (!inner || inner.close !== field.length - 1) continue;
+
+      const implicitPositions = inner.fields.filter(
+        (f) => !(f[0]?.type === 'identifier' && f[1]?.value === '=') && f[0]?.value !== '['
+      ).length;
+      let dynamic = false;
+      let namedCoordinates = false;
+      const explicit = new Set<number>();
+
+      for (const f of inner.fields) {
+        if (f.length === 0) continue;
+        if (f[0].type === 'identifier' && f[1]?.value === '=') {
+          const k = f[0].value;
+          if (k === 'x' || k === 'y' || k === 'r') namedCoordinates = true;
+          continue;
+        }
+        if (f[0].value === '[') {
+          let depth = 0;
+          let close = -1;
+          for (let j = 0; j < f.length; j++) {
+            if (f[j].value === '[') depth++;
+            else if (f[j].value === ']') {
+              depth--;
+              if (depth === 0) {
+                close = j;
+                break;
+              }
+            }
+          }
+          if (close < 0 || f[close + 1]?.value !== '=') {
+            dynamic = true;
+            continue;
+          }
+          const keyToks = f.slice(1, close);
+          if (
+            keyToks.length === 1 &&
+            keyToks[0].type === 'number' &&
+            /^\d+$/.test(keyToks[0].value)
+          ) {
+            const n = Number(keyToks[0].value);
+            if (Number.isSafeInteger(n)) {
+              if (n >= 1 && n <= 3) explicit.add(n);
+            } else {
+              dynamic = true;
+            }
+          } else {
+            dynamic = true;
+          }
+        }
+      }
+
+      if (dynamic) continue;
+      const covered = [1, 2, 3].every((n) => n <= implicitPositions || explicit.has(n));
+      if (covered) continue;
+
+      out.push({
+        line: field[0].line,
+        column: field[0].column,
+        message: namedCoordinates
+          ? `${verb}: near = { x, y, r } must be a positional list; named keys are not read.`
+          : `${verb}: near needs three positional values: near = { x, y, r }.`,
+        detail: namedCoordinates
+          ? `The engine reads near[1], near[2] and near[3]; named keys are ignored, so ` +
+            `\`${verb}({ near = { x = 1, y = 2, r = 3 } })\` raises "near = { x, y, r } wants x, a number" ` +
+            `in the simulation and aborts the callback. Write \`near = { x, y, r }\` with the values in order.`
+          : 'The engine reads near[1], near[2] and near[3]; a near table literal without all three ' +
+            'positional values raises an error in the simulation and aborts the callback.',
+        severity: 'error',
+        rule: 'near-positional',
+      });
+    }
+  }
+
+  return out;
+}
+
 /**
  * `wa.on.worm_message(fn)` -- a handler that could name the messages it wants.
  *
@@ -1592,6 +1799,7 @@ export function parseAndValidate(
   // nothing, which is the exact class of bug the compiler cannot catch.
   diagnostics.push(...scanWaNamespaceTypos(meaningfulTokens, userVerbs));
   diagnostics.push(...scanSpecKeyTypos(meaningfulTokens));
+  diagnostics.push(...scanListNearPositional(meaningfulTokens));
   diagnostics.push(...scanWormMessageFilter(meaningfulTokens));
 
   // One notice per duck-typed `receiver:method()` that the assumed handle alone

@@ -120,6 +120,7 @@ describe('console rows fit one line', () => {
     ['handle-union', "if obj.kind == 'worm' then obj:poison(1) end"],
     ['undefined-global', 'print(nosuchname)'],
     ['spec-key-typo', 'wa.weapons.replace({ copy_fromm = "mine" })'],
+    ['near-positional', 'wa.worms.all({ near = { x = 1, y = 2, r = 3 } })'],
     ['worm-api', 'worm:hurtt(1)'],
   ];
 

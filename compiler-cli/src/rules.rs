@@ -78,6 +78,11 @@ pub const RULES: &[RuleInfo] = &[
         origin: "this tool",
     },
     RuleInfo {
+        id: "near-positional",
+        summary: "A `wa.*.all` call's `near` option is read as the positional list `{ x, y, r }`; named keys raise at run time.",
+        origin: "checks.rs",
+    },
+    RuleInfo {
         id: "spec-key-typo",
         summary: "A weapon spec table key that is not in the spec key list. The weapon will load with that value ignored.",
         origin: "checks.rs",

@@ -374,3 +374,38 @@ describe('post-1.0 engine surface in the editor tables', () => {
     expect(object.members.find((m) => m.name === 'visible')?.description).toContain('crates');
   });
 });
+
+describe('wa.*.all near is positional', () => {
+  const verbs = ['worms', 'crates', 'mines', 'missiles', 'oil', 'graves', 'arrows', 'actors'];
+
+  it.each(verbs)('reports named keys on wa.%s.all as an error at near', (verb) => {
+    const src = `wa.${verb}.all({ near = { x = 1, y = 2, r = 3 } })`;
+    const d = parseAndValidate(src).diagnostics;
+    expect(d).toHaveLength(1);
+    expect(d[0]).toMatchObject({
+      rule: 'near-positional',
+      severity: 'error',
+      line: 1,
+      column: src.indexOf('near') + 1,
+    });
+    expect(d[0].message).toContain('positional list');
+    expect(d[0].detail).toContain('aborts the callback');
+  });
+
+  it('checks the brace call form and missing positional values', () => {
+    expect(rulesOf('wa.worms.all{ near = { x = 1, y = 2, r = 3 } }')).toEqual(['near-positional']);
+    expect(rulesOf('wa.worms.all({ near = { 1, 2 } })')).toEqual(['near-positional']);
+  });
+
+  it('accepts positional near and leaves dynamic or variable tables alone', () => {
+    expect(rulesOf('wa.worms.all({ near = { 1, 2, 3 } })')).toEqual([]);
+    expect(rulesOf('local s = { x = 0, y = 0 }\nwa.actors.all({ near = { s.x, s.y, 64 } })')).toEqual([]);
+    expect(rulesOf('wa.worms.all{ near = { [1] = 1, [2] = 2, [3] = 3 } }')).toEqual([]);
+    expect(rulesOf('wa.worms.all({ near = { 1, 2, 3, x = 9 } })')).toEqual([]);
+    expect(rulesOf('local i = 1\nwa.worms.all({ near = { [i] = 1 } })')).toEqual([]);
+    expect(rulesOf('local near = { 1, 2, 3 }\nwa.worms.all({ near = near })')).toEqual([]);
+    expect(rulesOf('wa.weapons.replace({ near = { x = 1, y = 2, r = 3 } })')).not.toContain(
+      'near-positional'
+    );
+  });
+});
